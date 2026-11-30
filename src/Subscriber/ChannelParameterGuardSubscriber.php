@@ -24,6 +24,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Switching the customer of an admin order cart (PATCH
  * /api/_proxy/switch-customer) loads the customer in the storefront context
  * too; a limited user may only pick a customer they can see.
+ *
+ * @internal
  */
 class ChannelParameterGuardSubscriber implements EventSubscriberInterface
 {

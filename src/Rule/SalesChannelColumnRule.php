@@ -24,6 +24,12 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\WriteCommand;
  *
  * $allowAllChannels: records without a channel apply to all channels; they
  * are visible, but only unrestricted users change them.
+ *
+ * The constructor (argument order and names) is public; new arguments are
+ * only added as optional trailing ones. What the rule allows may become
+ * stricter in any version when a gap is found.
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 final class SalesChannelColumnRule implements ReadRule, WriteRule
 {

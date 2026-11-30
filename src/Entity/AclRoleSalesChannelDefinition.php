@@ -13,6 +13,8 @@ use Shopware\Core\System\SalesChannel\SalesChannelDefinition;
 
 /**
  * Mapping ACL role to sales channel (table mn_acl_role_sales_channel).
+ *
+ * @internal use the association acl_role.mnSalesChannels (public API) instead of this mapping
  */
 class AclRoleSalesChannelDefinition extends MappingEntityDefinition
 {

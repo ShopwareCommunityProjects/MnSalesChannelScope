@@ -17,6 +17,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * to one of their sales channels, as a customer they may edit (registered in
  * or bound to one of their channels): a customer who only ordered there would
  * show their orders of other channels in the storefront account.
+ *
+ * @internal
  */
 class ImitateCustomerGuardSubscriber implements EventSubscriberInterface
 {

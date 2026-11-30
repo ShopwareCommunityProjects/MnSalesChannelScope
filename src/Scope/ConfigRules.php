@@ -14,6 +14,8 @@ namespace Mn\SalesChannelScope\Scope;
  *
  * A domain matches the key itself and every key below it ("core.cart"
  * matches "core.cart.maxQuantity").
+ *
+ * @internal
  */
 final class ConfigRules
 {

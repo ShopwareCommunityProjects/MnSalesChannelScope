@@ -15,5 +15,6 @@ Maintained by /learn, /retro and /tidy. Keep it short: retired entries are remov
 | [ADR-0004](decisions/ADR-0004-derived-ownership.md) | Derive ownership of categories, layouts and promotions instead of storing it | ownership-sources | proposed |
 | [ADR-0005](decisions/ADR-0005-permission-presets.md) | Permission presets as JSON files with expanded privilege snapshots | presets | proposed |
 | [ADR-0006](decisions/ADR-0006-admin-ux-only.md) | The administration is UX only; the server enforces everything | administration | proposed |
-| [ADR-0007](decisions/ADR-0007-compat-policy-0x.md) | Compatibility: semver from 1.0; 0.x may break; guards may become stricter any time | global | proposed |
+| [ADR-0007](decisions/ADR-0007-compat-policy-0x.md) | Compatibility: semver from 1.0; 0.x may break; guards may become stricter any time | global | superseded by ADR-0009 |
 | [ADR-0008](decisions/ADR-0008-known-limitations-s3-s4.md) | Role self-escalation (S3) and roles left without channels (S4) stay documented limitations | scope-core | accepted |
+| [ADR-0009](decisions/ADR-0009-binding-semver-promise.md) | Binding semver promise from 1.0.0; guards may still become stricter; 1.x supported 12 months after 2.0.0 | global | accepted |

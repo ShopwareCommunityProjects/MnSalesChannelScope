@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *   after an asynchronous compilation; only for their channels;
  * - changing or resetting a theme's configuration (PATCH /api/_action/theme/{themeId},
  *   /reset): themes are shared; only a theme used by their channels only.
+ *
+ * @internal
  */
 class ThemeGuardSubscriber implements EventSubscriberInterface
 {

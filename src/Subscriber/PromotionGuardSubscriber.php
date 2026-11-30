@@ -29,6 +29,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * - assignments only to their channels;
  * - replacing or adding individual codes (/api/_action/promotion/codes/...,
  *   which deletes the old codes with plain SQL) only for such promotions.
+ *
+ * @internal
  */
 class PromotionGuardSubscriber implements EventSubscriberInterface
 {

@@ -12,6 +12,11 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\Filter;
  * restricted user (and every to-many association loaded with it), each rule
  * is asked for a filter; all returned filters apply (AND), so a rule can only
  * narrow what the user sees.
+ *
+ * No method is added to this interface in a minor version; a new capability
+ * gets a new, optional interface.
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 interface ReadRule
 {

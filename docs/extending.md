@@ -12,21 +12,26 @@ Other plugins can limit their own entities, add permission presets, open per-cha
 
 ## Public API
 
-Stable for extensions (changes are noted in the changelog):
+From 1.0.0 on, the public API only changes incompatibly in a major version, deprecated in a minor version before. [Compatibility](compatibility.md) is the binding list with the details (constructors, response fields, what may change); this table is the overview:
 
 | What | Use |
 |---|---|
-| `Mn\SalesChannelScope\Tags` | the service tags below |
+| `Mn\SalesChannelScope\Tags` and the tags `mn_channel_scope.read_rule`, `.write_rule`, `.preset_directory`, `.settings_domains` | register your rules, presets and settings domains |
 | `Rule\ReadRule`, `Rule\WriteRule`, `Rule\WriteScope` | your own read and write rules |
 | `Rule\SalesChannelColumnRule`, `Rule\ChannelColumnLookup` | the common case: an entity with a `sales_channel_id` column |
-| `Preset\PresetDirectory` | your own presets |
-| `Scope\SettingsDomains` | your own per-channel settings |
-| `Scope\ChannelScope::salesChannelIds()` | the current user's channels in your own services |
+| `Preset\PresetDirectory` and the preset file format | your own presets |
+| `Scope\SettingsDomains` (not `shopware()`) | your own per-channel settings |
+| `Scope\ChannelScope::salesChannelIds()`, `::isRestricted()` | the current user's channels in your own services |
 | `Scope\RoleChannelLoader` | where a user's channels come from (decorate it) |
-| `Exception\ChannelScopeException` | refusals (`MN_CHANNEL_SCOPE__WRITE_DENIED`, `MN_CHANNEL_SCOPE__SETTINGS_DENIED`, `MN_CHANNEL_SCOPE__ROUTE_DENIED`) |
+| `Exception\ChannelScopeException` | refusals (HTTP 403; `MN_CHANNEL_SCOPE__WRITE_DENIED`, `MN_CHANNEL_SCOPE__SETTINGS_DENIED`, `MN_CHANNEL_SCOPE__ROUTE_DENIED`) |
 | `Shopware.Service('mnChannelScope')` | the administration API |
+| `GET /api/_action/mn-channel-scope/me`, `/cms-page/{pageId}`, `/presets` | the same information over the Admin API |
+| `acl_role.mnSalesChannels` | the sales channels of a role |
+| the built-in preset names and `mn:channel-scope:preset <preset> <role>` | applying presets from scripts |
 
-Everything else (the built-in guards, lookups, `ScopeRules`) is internal and may change.
+Interfaces get no new methods in a minor version. Constructors of the plugin's services are internal (get the service from the container); the constructors of `SalesChannelColumnRule`, `PresetDirectory`, `SettingsDomains` and `WriteScope` are public, and new arguments are only added as optional trailing ones.
+
+Everything else is internal and may change in any version: classes marked `@internal`, the built-in rules and guards (`ScopeRules`, `WriteGuardSubscriber`, `OrderDescendantRule`, `ParentChannelRule`, …), the storage interfaces (`CategoryTreeSource`, `CmsUsageSource`, `PromotionSource`, `ScopeLookup`, `ChannelTotals`). What the built-in rules and guards allow can become stricter in any version when a gap is found.
 
 The plugin only limits users whose every role has sales channels (see [architecture](architecture.md#who-is-limited)). Your rules are only called for those users; for everyone else nothing changes.
 
@@ -264,7 +269,7 @@ public function report(Context $context): JsonResponse
 }
 ```
 
-To refuse a request, throw `ChannelScopeException::writeDenied($entity, $reason)`. The plugin's own route guards (`SystemConfigGuardSubscriber`, `CloneGuardSubscriber`, `ThemeGuardSubscriber`) are examples.
+To refuse a request, throw `ChannelScopeException::routeDenied($route, $reason)` for an endpoint a limited user may not use, `writeDenied($entity, $reason)` for a change of a record, or `settingsDenied($reason)` for configuration values; each answers HTTP 403 with its error code. The plugin's own route guards (`SystemConfigGuardSubscriber`, `CloneGuardSubscriber`, `ThemeGuardSubscriber`) are examples (internal classes: read them, don't extend them).
 
 ## Where the channels come from
 

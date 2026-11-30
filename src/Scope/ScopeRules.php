@@ -23,6 +23,8 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\PrefixFilter;
  * trees of the channels, see CategoryTrees), main categories. Hardening:
  * sales channel settings (configuration, SEO URLs, domains) of other channels.
  * Shopping Experience layouts and their parts (see CmsPages).
+ *
+ * @internal the built-in read rules; they may become stricter in any version
  */
 class ScopeRules implements ReadRule
 {

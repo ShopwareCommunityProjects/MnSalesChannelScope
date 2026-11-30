@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Limited users therefore use the database search (POST /api/_admin/search,
  * filtered like every repository search): the administration switches them
  * over (sw-search-bar), and this route refuses them.
+ *
+ * @internal
  */
 class AdminSearchGuardSubscriber implements EventSubscriberInterface
 {

@@ -4,6 +4,8 @@ namespace Mn\SalesChannelScope\Cms;
 
 /**
  * Stored facts about Shopping Experience layouts. Ids are hex.
+ *
+ * @internal storage interface of the built-in layout rule; not part of the public API (aliased in services.php for the plugin's own wiring only)
  */
 interface CmsUsageSource
 {

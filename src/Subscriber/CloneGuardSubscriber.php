@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * - products only when sold in their channels only (the copy keeps the
  *   visibilities);
  * - a copy of a Shopping Experience layout belongs to their channels.
+ *
+ * @internal
  */
 class CloneGuardSubscriber implements EventSubscriberInterface
 {

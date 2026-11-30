@@ -26,6 +26,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *   otherwise return the keys of hidden domains below it (credentials in
  *   core.mailerSettings, core.store);
  * - saving: only editable domains, and only for one of their channels.
+ *
+ * @internal
  */
 class SystemConfigGuardSubscriber implements EventSubscriberInterface
 {

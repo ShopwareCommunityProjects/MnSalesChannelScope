@@ -13,6 +13,8 @@ use Shopware\Core\System\SalesChannel\SalesChannelDefinition;
 
 /**
  * acl_role.mnSalesChannels: the sales channels a role is limited to.
+ *
+ * @internal the association name acl_role.mnSalesChannels is public API (docs/compatibility.md), this class and its constant aren't
  */
 class AclRoleExtension extends EntityExtension
 {

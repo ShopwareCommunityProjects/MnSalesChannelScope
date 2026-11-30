@@ -11,10 +11,12 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\WriteCommand;
  * An entity whose records belong to the sales channel of their parent, which
  * has a sales channel column (wishlist products follow their wishlist).
  *
- *     $services->set('acme.scope.wishlist_product', ParentChannelRule::class)
+ *     $services->set('mn_channel_scope.rule.customer_wishlist_product', ParentChannelRule::class)
  *         ->args(['customer_wishlist_product', 'wishlist', 'customer_wishlist_id', 'customer_wishlist', service(ChannelColumnLookup::class)])
  *         ->tag(Tags::READ_RULE)
  *         ->tag(Tags::WRITE_RULE);
+ *
+ * @internal a built-in rule, not part of the public API (yet): it could be made public in a minor version if extensions need it
  */
 final class ParentChannelRule implements ReadRule, WriteRule
 {

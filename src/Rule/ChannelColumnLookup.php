@@ -3,7 +3,12 @@
 namespace Mn\SalesChannelScope\Rule;
 
 /**
- * Reads the stored sales channel column of a record.
+ * Reads the stored sales channel column of a record. Inject the service
+ * Mn\SalesChannelScope\Rule\ChannelColumnLookup into SalesChannelColumnRule;
+ * implementing it (e.g. a test double) is covered too: no method is added to
+ * it in a minor version.
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 interface ChannelColumnLookup
 {

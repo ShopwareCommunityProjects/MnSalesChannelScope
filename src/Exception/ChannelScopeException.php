@@ -5,6 +5,13 @@ namespace Mn\SalesChannelScope\Exception;
 use Shopware\Core\Framework\HttpException;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * A refusal of the plugin: HTTP 403 with one of the error codes below. Throw
+ * it with the factory methods from your own guards; the message texts and
+ * their parameters may change in any version.
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
+ */
 class ChannelScopeException extends HttpException
 {
     public const WRITE_DENIED = 'MN_CHANNEL_SCOPE__WRITE_DENIED';

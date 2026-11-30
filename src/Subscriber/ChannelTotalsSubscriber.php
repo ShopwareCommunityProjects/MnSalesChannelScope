@@ -19,6 +19,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * also buys elsewhere doesn't reveal that turnover.
  *
  * Filtering or sorting by these fields still uses the stored totals.
+ *
+ * @internal
  */
 class ChannelTotalsSubscriber implements EventSubscriberInterface
 {

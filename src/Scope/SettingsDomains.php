@@ -11,6 +11,9 @@ namespace Mn\SalesChannelScope\Scope;
  *         ->args([['AcmeShipping.config'], ['AcmeShipping.config']])
  *         ->tag(Tags::SETTINGS_DOMAINS);
  *
+ * Public API: stable within a major version (docs/compatibility.md), except
+ * shopware().
+ *
  * @see ConfigRules
  */
 final class SettingsDomains
@@ -31,6 +34,9 @@ final class SettingsDomains
      * Shopware's own settings: core.* is readable except credentials and
      * installation-wide domains; the pages of the "Sales channel settings"
      * preset are editable; the storefront's theme bookkeeping is readable.
+     *
+     * @internal Shopware's domains are part of the built-in guard and may become
+     *           stricter in any version
      */
     public static function shopware(): self
     {

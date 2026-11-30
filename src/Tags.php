@@ -4,6 +4,8 @@ namespace Mn\SalesChannelScope;
 
 /**
  * Service tags of the plugin's extension points (see docs/extending.md).
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 final class Tags
 {

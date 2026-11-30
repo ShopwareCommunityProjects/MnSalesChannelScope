@@ -30,6 +30,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * referencedIds a search asks for, those of other channels are dropped; a
  * search without referencedIds finds nothing. New entries only for their
  * orders' records.
+ *
+ * @internal
  */
 class StateHistoryGuardSubscriber implements EventSubscriberInterface, WriteRule
 {

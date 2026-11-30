@@ -6,6 +6,8 @@ namespace Mn\SalesChannelScope\Totals;
  * Totals Shopware stores across all sales channels, counted for some
  * channels only. Same rules as Shopware: completed orders for customers,
  * approved reviews, sales of orders that are not cancelled.
+ *
+ * @internal storage interface of the totals for limited users; not part of the public API
  */
 interface ChannelTotals
 {

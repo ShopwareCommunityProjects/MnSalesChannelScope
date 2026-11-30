@@ -21,6 +21,8 @@ namespace Mn\SalesChannelScope\Preset;
  *     }
  *
  * @phpstan-type Preset array{name: string, position: int, label: array<string, string>, description: array<string, string>, roles: list<string>, additionalPrivileges: array<string, string>, expandedPrivileges: list<string>}
+ *
+ * @internal add presets with PresetDirectory (public API); the preset file format is documented in docs/presets.md
  */
 class PermissionPresets
 {

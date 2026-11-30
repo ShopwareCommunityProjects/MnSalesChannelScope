@@ -17,6 +17,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * Tells the administration whether the current user is limited and to which
  * sales channels, so screens can mark shared records as read-only. The data
  * itself is protected by the read filter and write guard, not by this.
+ *
+ * @internal the routes, their names and response fields are public API (docs/compatibility.md), this class isn't
  */
 #[Route(defaults: [PlatformRequest::ATTRIBUTE_ROUTE_SCOPE => [ApiRouteScope::ID]])]
 class ChannelScopeController extends AbstractController

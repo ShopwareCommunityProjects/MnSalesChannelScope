@@ -13,12 +13,21 @@ use Symfony\Contracts\Service\ResetInterface;
  * admins, integrations, anything outside the Admin API (storefront, Store API,
  * CLI), system-scope work, users without roles, and users with at least one
  * role that has no sales channels.
+ *
+ * Public API: stable within a major version (docs/compatibility.md):
+ * salesChannelIds() and isRestricted(), through the service
+ * Mn\SalesChannelScope\Scope\ChannelScope. The constructor and reset() are
+ * internal (the container builds and resets it); subclassing or decorating
+ * it isn't covered, decorate RoleChannelLoader instead.
  */
 class ChannelScope implements ResetInterface
 {
     /** @var array<string, list<string>|null> */
     private array $cache = [];
 
+    /**
+     * @internal
+     */
     public function __construct(private readonly RoleChannelLoader $loader)
     {
     }
@@ -54,6 +63,9 @@ class ChannelScope implements ResetInterface
         return $this->salesChannelIds($context) !== null;
     }
 
+    /**
+     * @internal
+     */
     public function reset(): void
     {
         $this->cache = [];

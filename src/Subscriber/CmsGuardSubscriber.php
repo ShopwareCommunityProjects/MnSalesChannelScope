@@ -22,6 +22,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * - new layouts are allowed and belong to the creator's channels until
  *   something uses them (also copies of shared layouts);
  * - categories, products and landing pages can only get layouts the user sees.
+ *
+ * @internal
  */
 class CmsGuardSubscriber implements EventSubscriberInterface
 {

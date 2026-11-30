@@ -18,6 +18,8 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\OrFilter;
  *   their entry categories (read-only, so the tree can be shown);
  * - editable: categories that belong to their channels only;
  * - hidden: everything else, including trees no channel uses.
+ *
+ * @internal
  */
 class CategoryTrees
 {

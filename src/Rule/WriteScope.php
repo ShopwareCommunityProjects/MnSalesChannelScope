@@ -11,6 +11,10 @@ use Shopware\Core\Framework\Uuid\Uuid;
  * What a WriteRule knows about the write it checks: the user's sales
  * channels, the whole write (to accept records inserted together, like an
  * order with its line items) and the context.
+ *
+ * Public API: stable within a major version (docs/compatibility.md). The
+ * constructor is public so tests of a WriteRule can build one; new arguments
+ * are only added as optional trailing ones.
  */
 final class WriteScope
 {

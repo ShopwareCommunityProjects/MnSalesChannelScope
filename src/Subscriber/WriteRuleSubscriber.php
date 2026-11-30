@@ -12,6 +12,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 /**
  * Runs the tagged write rules (Tags::WRITE_RULE) for every write of a
  * restricted user.
+ *
+ * @internal
  */
 class WriteRuleSubscriber implements EventSubscriberInterface
 {

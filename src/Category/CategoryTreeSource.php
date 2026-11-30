@@ -5,6 +5,8 @@ namespace Mn\SalesChannelScope\Category;
 /**
  * Where the category trees of the sales channels start, and the stored tree
  * position of categories. Ids in hex.
+ *
+ * @internal storage interface of the built-in category rule; not part of the public API (aliased in services.php for the plugin's own wiring only)
  */
 interface CategoryTreeSource
 {

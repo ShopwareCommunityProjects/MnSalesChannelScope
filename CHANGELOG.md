@@ -2,7 +2,19 @@
 
 ## 1.0.0
 
-- Placeholder: entries follow before the release.
+First stable release, installable with Composer. A foundation to build on, not a project-ready solution: projects verify it for their own setup.
+
+- **New package name:** `mnaczenski/sales-channel-scope` (was `mn/sales-channel-scope`), published on Packagist; 1.0.0 is the first version there. Plugin name `MnSalesChannelScope`, namespace, tables, routes and error codes are unchanged, so switching keeps every role limit: remove a copied or cloned `custom/plugins/MnSalesChannelScope` (or `composer remove mn/sales-channel-scope`), then `composer require mnaczenski/sales-channel-scope`, `bin/console plugin:refresh` and `bin/console plugin:update MnSalesChannelScope` (see the README).
+- **Binding compatibility promise** (`docs/compatibility.md`, ADR-0009, replacing ADR-0007): from 1.0.0 the public API only changes incompatibly in a major version, deprecated in a minor version before. The built-in rules and guards may still become stricter in any version when a gap is found. 1.x receives bug and security fixes for 12 months after 2.0.0 is released, best effort; 0.x receives no fixes.
+- **Public API review** before the freeze (`specs/public-stable-release/api-review.md`). No code, signature, route, field or error code changed; the review only states what is promised:
+  - Every class is marked either `Public API: stable within a major version` or `@internal`.
+  - Made explicitly internal (never promised, now stated): the constructors of the services (`ChannelScope`: only `salesChannelIds()` and `isRestricted()` are public, `reset()` is internal), `SettingsDomains::shopware()` (part of the built-in guard), the storage interfaces `CategoryTreeSource`, `CmsUsageSource`, `PromotionSource`, `ScopeLookup` and `ChannelTotals`, `ParentChannelRule`, `OrderDescendantRule`, `AclRoleExtension` and its `FIELD` constant (the association name `acl_role.mnSalesChannels` stays public), the plugin's own rule service ids `mn_channel_scope.rule.*`, exception message texts.
+  - Promised explicitly (relied on, but not listed before): `ChannelScope::isRestricted()`, the constructors of `SalesChannelColumnRule`, `PresetDirectory`, `SettingsDomains` and `WriteScope` (new arguments only optional and trailing), HTTP status 403 of every refusal, the route names and response fields of the three Admin API routes (including the fields of `/presets`), the built-in preset names and the command `mn:channel-scope:preset <preset> <role>`; no new methods on public interfaces in minor versions; who counts as limited only changes in a major version.
+- **Supported range:** Shopware 6.7.14 and newer 6.7 releases, PHP 8.2 or newer. CI runs on 6.7.14.0 and the newest released 6.7, resolved on every run; trunk as an early warning.
+- **Continuous integration:** version assertions, a check that fails when tests were skipped, the committed administration build checked against its sources, JS tests on Node 24, tags without the `v` prefix checked against `composer.json` and this changelog, actions pinned to commits.
+- **Leak check covers writes:** a limited user with write privileges tries to create, change, delete and move records of another sales channel and shared records, and to assign tags, categories, visibilities, layouts and promotions across channels, through the entity API and the Sync API, plus the guarded endpoints (clone, state transition, theme assignment, settings). An attempt counts as refused only with the plugin's error code and an administrator seeing nothing changed; every record type a limited user can reach is a target or a listed exception.
+- **Integration tests** against a real shop: the ownership of categories (channel trees), layouts (used in a channel, or created by a limited user), landing pages and promotions, each with an allowed and a refused case.
+- Git tags lose the `v` prefix (`0.12.2` instead of `v0.12.2`); 0.11.3, 0.12.0 and 0.12.1 get tags.
 
 ## 0.12.2
 

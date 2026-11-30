@@ -18,8 +18,10 @@ use Shopware\Core\Framework\Uuid\Uuid;
  * (OrderAmountService, raw SQL) limited to their sales channels.
  * Unrestricted users get Shopware's own result.
  *
- * OrderAmountService is internal and has no interface, so this POC extends
- * it; a core version would add the condition there.
+ * OrderAmountService is internal and has no interface, so this class extends
+ * it; a change in Shopware itself would add the condition there.
+ *
+ * @internal
  */
 readonly class ScopedOrderAmountService extends OrderAmountService
 {

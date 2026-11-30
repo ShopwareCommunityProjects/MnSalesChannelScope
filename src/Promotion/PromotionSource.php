@@ -4,6 +4,8 @@ namespace Mn\SalesChannelScope\Promotion;
 
 /**
  * Stored facts about promotions. Ids are hex.
+ *
+ * @internal storage interface of the built-in promotion rule; not part of the public API (aliased in services.php for the plugin's own wiring only)
  */
 interface PromotionSource
 {

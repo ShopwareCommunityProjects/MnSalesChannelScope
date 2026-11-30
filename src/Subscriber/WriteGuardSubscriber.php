@@ -49,6 +49,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * - themes: only those used by their channels only;
  * - rules: only new ones (with their conditions); payment and shipping
  *   methods and Commercial's dynamic access rules not at all.
+ *
+ * @internal the built-in write guard; it may become stricter in any version
  */
 class WriteGuardSubscriber implements EventSubscriberInterface
 {

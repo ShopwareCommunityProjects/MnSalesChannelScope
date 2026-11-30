@@ -16,6 +16,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * - editable: layouts that belong to their channels only;
  * - hidden: everything else, including layouts nothing uses that were created
  *   by unrestricted users.
+ *
+ * @internal
  */
 class CmsPages implements ResetInterface
 {

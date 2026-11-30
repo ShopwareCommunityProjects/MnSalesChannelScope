@@ -13,6 +13,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Adds a preset's privileges to an ACL role (existing privileges are kept).
+ *
+ * @internal the command name and its arguments are public API (docs/compatibility.md), this class isn't
  */
 #[AsCommand(name: 'mn:channel-scope:preset', description: 'Add a permission preset (e.g. "orders") to an ACL role')]
 class ApplyPresetCommand extends Command

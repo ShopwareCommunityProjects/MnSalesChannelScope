@@ -23,6 +23,8 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * it (those are read without a search event of their own).
  *
  * Same mechanism as Shopware's MediaVisibilityRestrictionSubscriber.
+ *
+ * @internal
  */
 class ReadFilterSubscriber implements EventSubscriberInterface
 {

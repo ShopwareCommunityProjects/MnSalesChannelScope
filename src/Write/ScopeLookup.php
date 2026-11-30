@@ -5,6 +5,8 @@ namespace Mn\SalesChannelScope\Write;
 /**
  * Reads the stored sales channels of records that are about to change.
  * Ids and primary keys are in storage format (bytes).
+ *
+ * @internal storage interface of the built-in guards; not part of the public API (aliased in services.php for the plugin's own wiring only)
  */
 interface ScopeLookup
 {

@@ -6,6 +6,9 @@ use Doctrine\DBAL\Connection;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 
+/**
+ * @internal the technical name MnSalesChannelScope is public, the class isn't
+ */
 class MnSalesChannelScope extends Plugin
 {
     public function uninstall(UninstallContext $uninstallContext): void

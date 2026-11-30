@@ -19,6 +19,8 @@ use Shopware\Core\Framework\Uuid\Uuid;
  *
  * Writes find the order by walking up the parents, through records inserted
  * in the same write first, then through the stored records.
+ *
+ * @internal a built-in rule; it may become stricter in any version
  */
 final class OrderDescendantRule implements ReadRule, WriteRule
 {

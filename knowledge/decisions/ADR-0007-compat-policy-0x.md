@@ -1,6 +1,6 @@
 ---
 id: ADR-0007
-status: proposed
+status: superseded by ADR-0009
 scope: global
 created: 2026-11-17
 source: /onboard

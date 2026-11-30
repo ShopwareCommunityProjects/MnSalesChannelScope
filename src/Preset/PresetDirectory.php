@@ -12,6 +12,8 @@ namespace Mn\SalesChannelScope\Preset;
  *
  * A preset whose name already exists in a directory with a higher tag
  * priority is ignored (the plugin's own directory has priority 100).
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 final class PresetDirectory
 {

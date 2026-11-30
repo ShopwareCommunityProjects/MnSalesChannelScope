@@ -14,6 +14,11 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\WriteCommand;
  * with MN_CHANNEL_SCOPE__WRITE_DENIED.
  *
  * Commands are in storage format: column names, ids as bytes.
+ *
+ * No method is added to this interface in a minor version; a new capability
+ * gets a new, optional interface.
+ *
+ * Public API: stable within a major version (docs/compatibility.md).
  */
 interface WriteRule
 {
