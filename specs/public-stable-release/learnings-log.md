@@ -17,3 +17,4 @@ Raw log written during /build. Reviewed by /retro. Not read by other features.
 | 2026-11-30 | T3 | reviewer [LEARNING] | Test cleanup of Shopware side-effect rows (queue, log, invalidation) must target the ids the test produced; an id/time window alone also deletes other writers' rows on a shared DB. |
 | 2026-11-30 | T3 | implementer surprise | Shopware leaves log_entry, full reindex messenger_messages and (prod) invalidation_tags rows behind when tests create channels/users; dockware ships two active demo plugins that must be deactivated for CI's plugin set. |
 | 2026-11-30 | T3 | handoff | CI integration floor --min-tests 5 → 13 (T9); layouts via products and core.cms.default_* not integration-tested → README limitation wording (T9). |
+| 2026-11-30 | T8 | handoff | Docs describe the T6-fixed uninstall before T6 lands; README has a SwagCommercial "not yet checked" placeholder; write-section docs based on T4's unfinished file — T9 must re-check all three. |

@@ -216,11 +216,14 @@ The screens get the scope from `GET /api/_action/mn-channel-scope/me` (`{ restri
 
 ## Limitations
 
+The README's [known limitations](../README.md#known-limitations) summarise this list.
+
 | Gap | Effect | Possible fix |
 |---|---|---|
+| Unrestricted by default ([who is limited](#who-is-limited)) | a user with one role without sales channels, an administrator and every caller outside the Admin API see and change everything; deactivating or uninstalling the plugin lifts every limit at once (roles keep their privileges, see [data and privacy](data-and-privacy.md#deactivating)) | by design; changing who counts as limited is a major version ([compatibility](compatibility.md#the-promise)) |
 | Integrations (API keys) | never limited | a channel setting for integrations |
 | Commercial features (B2B, Return Management, Subscriptions, Multi-Warehouse) | their entities are not limited | read and write rules per entity |
-| Flow Builder, mail previews, Import/Export (when granted) | not tested end to end | |
+| Flow Builder, mail sending and previews, document generation, Import/Export (when granted) | not tested end to end; the leak check doesn't probe them | probes in the leak check |
 | Rules created by limited users | can't be changed afterwards (rules have no sales channel) | owners like layouts |
 | Commercial's Shopping Experience extensions (scroll navigation, quick view, block rules) | not checked | follow their layout |
 | Layout list actions (delete, set as default) on shared layouts | offered; refused on save | hide them in the list |
@@ -235,6 +238,9 @@ The screens get the scope from `GET /api/_action/mn-channel-scope/me` (`{ restri
 | Many-to-one joins | a joined record is shown where another record references it (a review's customer) | accept the label; the record itself stays hidden |
 | Other plain SQL endpoints (statistics, reports) | may show figures of all channels | decorate them one by one |
 | Performance | the customer rule adds joins per customer search | cache or denormalise if needed |
+| Administration components, the preset command `mn:channel-scope:preset`, `bin/expand-preset.js` | not covered by automated tests (the override check only makes sure the Shopware internals the components build on still exist) | component tests |
+| SwagCommercial | its features aren't limited; compatibility is checked by hand before a release, not in CI | Commercial in CI |
+| Shopware versions | CI tests 6.7.14.0 and the newest released 6.7; the releases in between aren't tested one by one | |
 
 ## Code map
 

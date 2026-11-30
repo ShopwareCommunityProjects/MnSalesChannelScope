@@ -16,6 +16,7 @@ Written during the flow. Read by /retro and /evolve.
 | T7 | 0 (no reviewer planned) | no | yes (one added promise, doc-only) | no |
 | T2 | 2 | no | yes (added verifier checks ids, tag-versions) | no |
 | T3 | 1 | no | minor (limitedContext takes entity list; landing pages in CmsOwnershipTest) | no |
+| T8 | 0 (no reviewer planned) | no | minor (testing.md from T3 evidence; dockware phpunit note) | no |
 
 ## Outcome
 - Acceptance criteria met first time:
