@@ -11,7 +11,9 @@
  *   php tests/acceptance/leak-check.php
  *
  * Optional: SCOPE_FOREIGN_ORDER, SCOPE_FOREIGN_CUSTOMER, SCOPE_FOREIGN_PRODUCT
- * (records only of the foreign channel) for the direct-access and route checks.
+ * (records only of the foreign channel) for the direct-access and route checks;
+ * SCOPE_TARGETS (the manifest of tests/ci/seed.php) with SCOPE_ADMIN_USER and
+ * SCOPE_ADMIN_PASSWORD (an administrator, the oracle) for the write section.
  *
  * 1. Every entity of the entity schema with a path to a sales channel, a
  *    customer or a product is searched for records of the foreign channel;
@@ -20,10 +22,20 @@
  * 3. Foreign records can't be opened or changed by id.
  * 4. Settings: broad domains ("core", "storefront") return no values of
  *    hidden domains (credentials, installation-wide settings).
+ * 5. Writes (tests/acceptance/leak-check-writes.php, with SCOPE_TARGETS):
+ *    change, delete, create, move and cross-channel assignment of foreign and
+ *    shared records through the entity API and the Sync API, plus the
+ *    endpoints that write around the data layer; refused only with the
+ *    plugin's error codes and no change the administrator can see. Every
+ *    reachable record type needs an attempt to create, change and delete it,
+ *    or a reasoned exception.
+ *    Without SCOPE_TARGETS the section is skipped (and says so).
  *
- * Exit code 1 on a leak, or when a search fails with a server error (the
- * read filter must never break a search). The check only reads; writes are covered by the
- * unit tests of the write rules.
+ * Exit code 1 on a leak, an inconclusive write attempt, a record type or
+ * operation without a write attempt, a probed route that doesn't exist (except
+ * routes of optional extensions, which are skipped), or when a search fails
+ * with a server error (the read filter must never break a search); 2 on a
+ * configuration error.
  */
 
 const ACCEPTED = [
@@ -118,17 +130,25 @@ $probes = [
     ['POST', "/api/_admin/product-stream-preview/$foreign", ['limit' => 1]],
     ['GET', "/api/_action/sales-channel-file/robots/$foreign", null],
     ['POST', "/api/_action/sales-channel-file/robots/$foreign/preview", ['fileName' => 'robots.txt']],
-    ['GET', "/api/_action/preview-search/search?salesChannelId=$foreign&entity=product&term=a", null],
+    // a route of SwagCommercial (Advanced Search preview): missing without it
+    ['GET', "/api/_action/preview-search/search?salesChannelId=$foreign&entity=product&term=a", null, 'SwagCommercial route'],
     ['POST', '/api/_proxy/generate-imitate-customer-token', ['salesChannelId' => $foreign, 'customerId' => getenv('SCOPE_FOREIGN_CUSTOMER') ?: str_repeat('0', 32)]],
 ];
 if ($customer = getenv('SCOPE_FOREIGN_CUSTOMER')) {
     $probes[] = ['PATCH', '/api/_proxy/switch-customer', ['salesChannelId' => $own[0], 'customerId' => $customer]];
 }
-foreach ($probes as [$method, $path, $body]) {
+foreach ($probes as $probe) {
+    [$method, $path, $body] = $probe;
     [$status, $result] = call($url, $method, $path, $token, $body);
-    // refused by the plugin, by a missing privilege, or not found (Commercial not installed)
+    $line = sprintf('%-6s %s: HTTP %d %s', $method, $path, $status, errorOf($result));
+    if ($status === 404 && str_contains((string) json_encode($result), 'No route found')) {
+        // a missing route proves nothing: fine only for a route of an optional extension
+        isset($probe[3]) ? printf("  skip %s (%s, not installed)\n", $line, $probe[3]) : $report(false, $line . ' (route not found: renamed or removed?)');
+        continue;
+    }
+    // refused by the plugin, by a missing privilege, or the foreign record not found
     $refused = in_array($status, [403, 404], true) || str_contains(errorOf($result), 'one of yours');
-    $report($refused, sprintf('%-6s %s: HTTP %d %s', $method, $path, $status, errorOf($result)));
+    $report($refused, $line);
 }
 
 // 3. Foreign records by id
@@ -171,7 +191,16 @@ foreach (['core', 'storefront'] as $domain) {
     $report($hidden === [], sprintf('GET    /api/_action/system-config?domain=%s: HTTP %d%s', $domain, $status, $hidden === [] ? '' : ', hidden keys: ' . implode(', ', array_slice($hidden, 0, 5))));
 }
 
-echo $leaks === 0 ? "\nNo leaks found.\n" : "\n$leaks leak(s) or failed search(es) found.\n";
+// 5. Writes
+$targets = getenv('SCOPE_TARGETS');
+if (is_string($targets) && $targets !== '') {
+    require __DIR__ . '/leak-check-writes.php';
+    $leaks += writeSection($url, $token, $targets, $schema, $foreign, $own);
+} else {
+    echo "\nWrites\n  skip (set SCOPE_TARGETS, SCOPE_ADMIN_USER and SCOPE_ADMIN_PASSWORD from tests/ci/seed.php)\n";
+}
+
+echo $leaks === 0 ? "\nNo leaks found.\n" : "\n$leaks leak(s), failed search(es) or failed write check(s) found.\n";
 exit($leaks === 0 ? 0 : 1);
 
 /**

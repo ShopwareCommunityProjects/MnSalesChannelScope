@@ -17,6 +17,7 @@ Written during the flow. Read by /retro and /evolve.
 | T2 | 2 | no | yes (added verifier checks ids, tag-versions) | no |
 | T3 | 1 | no | minor (limitedContext takes entity list; landing pages in CmsOwnershipTest) | no |
 | T8 | 0 (no reviewer planned) | no | minor (testing.md from T3 evidence; dockware phpunit note) | no |
+| T4 | 2 | no | yes (done-when "read section unchanged in result" not met: new seed data exposed 11 read leaks, for T6) | no |
 
 ## Outcome
 - Acceptance criteria met first time:
