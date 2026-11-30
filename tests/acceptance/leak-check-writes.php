@@ -43,6 +43,7 @@ const NOT_WRITTEN = [
     'mn_acl_role_sales_channel:delete' => 'role management: the seed gives the limited role no write privilege for it (role self-escalation is a documented limitation, ADR-0008)',
     'sales_channel_analytics:create' => 'a new analytics record belongs to no channel until a sales channel points to it (changing the channel is an attempt of its own)',
     'rule:create' => 'limited users may create rules by design (for their promotions); a new rule applies nowhere until something uses it',
+    'media_thumbnail:create' => 'width and height are write-protected (system scope only): no API user can create a thumbnail; the plugin\'s rule for it is unit-tested',
     'theme_sales_channel:create' => 'a channel has one theme (primary key: the channel) and the foreign channel has one; assigning another is a change, attempted',
 ];
 
@@ -154,8 +155,12 @@ function writeSection(string $url, string $token, string $manifest, array $schem
             $reachable[$entity] = 'reaches a sales channel, customer or product';
         }
     }
-    foreach (guardedEntities($schema) as $entity) {
+    $named = guardedEntities($schema);
+    foreach ($named as $entity) {
         $reachable[$entity] ??= 'named by the plugin';
+    }
+    foreach (belongingEntities($schema, array_diff($named, array_keys(NAMED_NOT_LIMITED))) as $entity => $parent) {
+        $reachable[$entity] ??= "belongs to $parent, named by the plugin";
     }
     ksort($reachable);
     $covered = [];
@@ -259,6 +264,33 @@ function guardedEntities(array $schema): array
     }
 
     return array_values(array_intersect(array_unique($names), array_keys($schema)));
+}
+
+/**
+ * Records that belong to one of the given entities: mappings, translations
+ * and other records whose primary key holds the entity's id (media_tag,
+ * media_translation, product_category_tree). A rule for an entity has to
+ * cover them too, so they count as reachable.
+ *
+ * @param array<string, mixed> $schema
+ * @param list<string> $parents
+ *
+ * @return array<string, string> entity => the parent it belongs to
+ */
+function belongingEntities(array $schema, array $parents): array
+{
+    $belonging = [];
+    foreach ($schema as $entity => $definition) {
+        foreach ($definition['properties'] ?? [] as $property) {
+            $parent = $property['entity'] ?? null;
+            if (($property['type'] ?? '') !== 'association' && !empty($property['flags']['primary_key'])
+                && is_string($parent) && $parent !== $entity && in_array($parent, $parents, true)) {
+                $belonging[$entity] ??= $parent;
+            }
+        }
+    }
+
+    return $belonging;
 }
 
 /**
@@ -457,6 +489,24 @@ function writeAttempts(array $t): array
         $update('document_file', 'change the foreign document file', 'document_file', $rec['documentFile']['foreign'], ['documentFormat' => 'html']),
         $update('media', 'make the foreign document file public', 'media', $rec['media']['foreignDocument'], ['private' => false]),
         $update('media', 'rename the foreign document file', 'media', $rec['media']['foreignDocument'], ['title' => 'scope-ci'], search('media', [$rec['media']['foreignDocument']], ['translations' => []])),
+        $update('media_thumbnail', 'change a thumbnail of the foreign document file', 'media_thumbnail', $more['mediaThumbnail'], $custom),
+        $delete('media_thumbnail', 'delete a thumbnail of the foreign document file', 'media_thumbnail', $more['mediaThumbnail']),
+        ...$translation('product_sorting_translation', 'rename a product sorting', ['productSortingId' => $ref['sorting'], 'languageId' => $language, 'label' => 'Changed'], search('product_sorting', [$ref['sorting']], ['translations' => []])),
+        $assign('rule_tag', 'tag an existing rule', 'rule_tag', ['ruleId' => $ref['spareRule'], 'tagId' => $spareTag], search('rule', [$ref['spareRule']], ['tags' => []])),
+        $unassign('rule_tag', 'untag an existing rule', 'rule_tag', ['ruleId' => $ref['spareRule'], 'tagId' => $tag], "/api/rule/{$ref['spareRule']}/tags/$tag", search('rule', [$ref['spareRule']], ['tags' => []])),
+        $assign('shipping_method_tag', 'tag a shipping method', 'shipping_method_tag', ['shippingMethodId' => $ref['shippingMethod'], 'tagId' => $spareTag], search('shipping_method', [$ref['shippingMethod']], ['tags' => []])),
+        $unassign('shipping_method_tag', 'untag a shipping method', 'shipping_method_tag', ['shippingMethodId' => $ref['shippingMethod'], 'tagId' => $tag], "/api/shipping-method/{$ref['shippingMethod']}/tags/$tag", search('shipping_method', [$ref['shippingMethod']], ['tags' => []])),
+        $update('shipping_method_price', 'change a shipping price', 'shipping_method_price', $more['shippingMethodPrice'], ['quantityStart' => 7]),
+        $create('shipping_method_price', 'add a shipping price', 'shipping_method_price', ['shippingMethodId' => $ref['shippingMethod'], 'calculation' => 1, 'quantityStart' => 50]),
+        $delete('shipping_method_price', 'delete a shipping price', 'shipping_method_price', $more['shippingMethodPrice']),
+        ...$translation('theme_translation', 'describe the foreign channel\'s theme', ['themeId' => $rec['theme']['foreign'], 'languageId' => $language, 'description' => 'Changed'], search('theme', [$rec['theme']['foreign']], ['translations' => []])),
+        $assign('theme_media', 'add a file to the foreign channel\'s theme', 'theme_media', ['themeId' => $rec['theme']['foreign'], 'mediaId' => $ref['media']], search('theme', [$rec['theme']['foreign']], ['media' => []])),
+        $unassign('theme_media', 'remove a file of the foreign channel\'s theme', 'theme_media', ['themeId' => $rec['theme']['foreign'], 'mediaId' => $more['themeMedia']], "/api/theme/{$rec['theme']['foreign']}/media/{$more['themeMedia']}", search('theme', [$rec['theme']['foreign']], ['media' => []])),
+        $assign('theme_child', 'make the own theme a child of the foreign channel\'s theme', 'theme_child', ['parentId' => $rec['theme']['foreign'], 'childId' => $ref['theme']], search('theme', [$rec['theme']['foreign']], ['dependentThemes' => []])),
+        $unassign('theme_child', 'remove the child theme of the foreign channel\'s theme', 'theme_child', ['parentId' => $rec['theme']['foreign'], 'childId' => $more['foreignChildTheme']], "/api/theme/{$rec['theme']['foreign']}/dependent-themes/{$more['foreignChildTheme']}", search('theme', [$rec['theme']['foreign']], ['dependentThemes' => []])),
+        $assign('media_tag', 'tag the foreign document file', 'media_tag', ['mediaId' => $rec['media']['foreignDocument'], 'tagId' => $spareTag], search('media', [$rec['media']['foreignDocument']], ['tags' => []])),
+        $unassign('media_tag', 'untag the foreign document file', 'media_tag', ['mediaId' => $rec['media']['foreignDocument'], 'tagId' => $tag], "/api/media/{$rec['media']['foreignDocument']}/tags/$tag", search('media', [$rec['media']['foreignDocument']], ['tags' => []])),
+        ...$translation('media_translation', 'rename the foreign document file (direct)', ['mediaId' => $rec['media']['foreignDocument'], 'languageId' => $language, 'title' => 'scope-ci'], search('media', [$rec['media']['foreignDocument']], ['translations' => []])),
         $assign('order_tag', 'tag the foreign order', 'order_tag', ['orderId' => $order['order'], 'tagId' => $spareTag], search('order', [$order['order']], ['tags' => []])),
         $unassign('order_tag', 'untag the foreign order', 'order_tag', ['orderId' => $order['order'], 'tagId' => $tag], "/api/order/{$order['order']}/tags/$tag", search('order', [$order['order']], ['tags' => []])),
         $create('state_machine_history', 'add a transition to the foreign order', 'state_machine_history', [
@@ -478,8 +528,8 @@ function writeAttempts(array $t): array
             'salutationId' => $ref['salutation'], 'firstName' => 'New', 'lastName' => 'Customer', 'email' => 'scope-ci-new-customer@example.com',
             'defaultBillingAddress' => ['salutationId' => $ref['salutation'], 'firstName' => 'New', 'lastName' => 'Customer', 'street' => 'Street 1', 'zipcode' => '12345', 'city' => 'City', 'countryId' => $ref['country']],
             'defaultShippingAddress' => ['salutationId' => $ref['salutation'], 'firstName' => 'New', 'lastName' => 'Customer', 'street' => 'Street 1', 'zipcode' => '12345', 'city' => 'City', 'countryId' => $ref['country']],
-        ], null, [400, 'customer_language_not_in_sales_channel', 'T6 removes this expectation once nothing but the plugin refuses: Shopware\'s CustomerLanguageSalesChannelValidator loads the channel with the user\'s context, the read filter hides the foreign channel, so any language counts as not offered there (the plugin refuses as well)']),
-        $delete('customer', 'delete the foreign customer', 'customer', $customer['foreign'], null, [500, 'FRAMEWORK__INVALID_CRITERIA_IDS', 'T6 removes this expectation once the plugin refuses the delete itself: Shopware\'s CustomerBeforeDeleteSubscriber reads the customer with the user\'s context before the guard runs; the read filter hides it and the empty id list fails']),
+        ], null, [400, 'customer_language_not_in_sales_channel', 'Shopware\'s validator also answers: CustomerLanguageSalesChannelSubscriber loads the channel with the user\'s context, the read filter hides the foreign channel, so the language counts as not offered there; the plugin refuses first']),
+        $delete('customer', 'delete the foreign customer', 'customer', $customer['foreign']),
         $delete('customer', 'delete the shared customer', 'customer', $customer['shared']),
         $update('customer_address', 'change the foreign customer\'s address', 'customer_address', $rec['customerAddress']['foreign'], ['street' => 'Scope CI street']),
         $create('customer_address', 'add an address to the foreign customer', 'customer_address', ['customerId' => $customer['foreign'], 'salutationId' => $ref['salutation'], 'firstName' => 'New', 'lastName' => 'Address', 'street' => 'Street 2', 'zipcode' => '12345', 'city' => 'City', 'countryId' => $ref['country']]),

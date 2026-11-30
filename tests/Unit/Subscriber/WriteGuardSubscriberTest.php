@@ -46,6 +46,16 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\EntityWriteGatewayInterfa
 use Shopware\Core\Checkout\Customer\Aggregate\CustomerRecovery\CustomerRecoveryDefinition;
 use Shopware\Core\Test\Stub\DataAbstractionLayer\StaticDefinitionInstanceRegistry;
 use Symfony\Component\Validator\Validation;
+use Shopware\Core\Checkout\Customer\Aggregate\CustomerGroupRegistrationSalesChannel\CustomerGroupRegistrationSalesChannelDefinition;
+use Shopware\Core\Checkout\Promotion\Aggregate\PromotionPersonaCustomer\PromotionPersonaCustomerDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductCategoryTree\ProductCategoryTreeDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductCrossSelling\ProductCrossSellingDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductCrossSellingAssignedProducts\ProductCrossSellingAssignedProductsDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductCrossSellingTranslation\ProductCrossSellingTranslationDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductStreamMapping\ProductStreamMappingDefinition;
+use Mn\SalesChannelScope\Write\CheckedDeletes;
+use Shopware\Core\System\NumberRange\Aggregate\NumberRangeSalesChannel\NumberRangeSalesChannelDefinition;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 #[CoversClass(WriteGuardSubscriber::class)]
 class WriteGuardSubscriberTest extends TestCase
@@ -74,6 +84,178 @@ class WriteGuardSubscriberTest extends TestCase
     private const ANALYTICS_DE = '0190111111111111111111111111aa01';
     private const ANALYTICS_EN = '0190111111111111111111111111aa02';
     private const LANDING_SHARED = '0190222222222222222222222222aa02';
+    private const CUSTOMER_EN_ORDERED_DE = '0190ffffffffffffffffffffffffff04';
+    private const CROSS_SELLING_DE = '0190888888888888888888888888aa01';
+    private const CROSS_SELLING_SHARED = '0190888888888888888888888888aa02';
+    private const ASSIGNED_DE = '0190888888888888888888888888bb01';
+    private const ASSIGNED_SHARED = '0190888888888888888888888888bb02';
+    private const NUMBER_RANGE_DE = '0190333333333333333333333333bb01';
+    private const NUMBER_RANGE_EN = '0190333333333333333333333333bb02';
+    private const DOCUMENT_CONFIG_ALL = '0190333333333333333333333333cc00';
+    private const DOCUMENT_CONFIG_DE = '0190333333333333333333333333cc01';
+    private const LANGUAGE = '0190000000000000000000000000ee01';
+    private const THEME_DE = '0190000000000000000000000000ff01';
+    private const THEME_EN = '0190000000000000000000000000ff02';
+    private const THEME_SHARED = '0190000000000000000000000000ff03';
+    private const THEME_DE_CHILD = '0190000000000000000000000000ff04';
+
+    public function testProductIndexRowsFollowTheirProduct(): void
+    {
+        foreach ([ProductCategoryTreeDefinition::class => 'category_id', ProductStreamMappingDefinition::class => 'product_stream_id'] as $class => $column) {
+            $entity = $this->definition($class)->getEntityName();
+            $other = Uuid::randomHex();
+            static::assertSame([], $this->denied([$this->assign($class, ['product_id' => self::PRODUCT_DE, $column => $other])]), $entity);
+            static::assertSame([$entity], $this->denied([$this->assign($class, ['product_id' => self::PRODUCT_EN, $column => $other])]), $entity);
+            static::assertSame([$entity], $this->denied([$this->assign($class, ['product_id' => self::PRODUCT_SHARED, $column => $other], delete: true)]), $entity . ': shared products are read-only');
+        }
+    }
+
+    public function testCrossSellingAssignmentsFollowTheCrossSellingsProduct(): void
+    {
+        $definition = $this->definition(ProductCrossSellingAssignedProductsDefinition::class);
+        $assign = fn (string $crossSelling, string $product) => $this->insert($definition, Uuid::randomHex(), ['cross_selling_id' => Uuid::fromHexToBytes($crossSelling), 'product_id' => Uuid::fromHexToBytes($product)]);
+
+        static::assertSame([], $this->denied([$assign(self::CROSS_SELLING_DE, self::PRODUCT_DE)]));
+        static::assertSame([], $this->denied([$assign(self::CROSS_SELLING_DE, self::PRODUCT_SHARED)]), 'a shared product the user sees');
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$assign(self::CROSS_SELLING_SHARED, self::PRODUCT_DE)]), 'the shared product\'s cross-selling');
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$assign(self::CROSS_SELLING_DE, self::PRODUCT_EN)]), 'a product the user doesn\'t see');
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$assign(Uuid::randomHex(), self::PRODUCT_DE)]), 'an unknown cross-selling');
+
+        static::assertSame([], $this->denied([$this->update($definition, self::ASSIGNED_DE, ['position' => 2])]));
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$this->update($definition, self::ASSIGNED_SHARED, ['position' => 2])]));
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$this->update($definition, self::ASSIGNED_DE, ['cross_selling_id' => Uuid::fromHexToBytes(self::CROSS_SELLING_SHARED)])]), 'moved to a shared cross-selling');
+        static::assertSame(['product_cross_selling_assigned_products'], $this->denied([$this->delete($definition, self::ASSIGNED_SHARED)]));
+
+        $crossSelling = Uuid::randomHex();
+        static::assertSame([], $this->denied([
+            $this->insert($this->definition(ProductCrossSellingDefinition::class), $crossSelling, ['product_id' => Uuid::fromHexToBytes(self::PRODUCT_DE)]),
+            $assign($crossSelling, self::PRODUCT_DE),
+        ]), 'a new cross-selling with its products');
+    }
+
+    public function testCrossSellingTranslationsFollowTheCrossSellingsProduct(): void
+    {
+        $key = fn (string $crossSelling) => ['product_cross_selling_id' => Uuid::fromHexToBytes($crossSelling), 'language_id' => Uuid::fromHexToBytes(self::LANGUAGE)];
+        $definition = $this->definition(ProductCrossSellingTranslationDefinition::class);
+        $existence = $this->existence('product_cross_selling_translation', true);
+
+        static::assertSame([], $this->denied([new UpdateCommand($definition, ['name' => 'x'], $key(self::CROSS_SELLING_DE), $existence, '')]));
+        static::assertSame(['product_cross_selling_translation'], $this->denied([new UpdateCommand($definition, ['name' => 'x'], $key(self::CROSS_SELLING_SHARED), $existence, '')]));
+        static::assertSame(['product_cross_selling_translation'], $this->denied([new InsertCommand($definition, ['name' => 'x'] + $key(self::CROSS_SELLING_SHARED), $key(self::CROSS_SELLING_SHARED), $existence, '')]));
+        static::assertSame(['product_cross_selling_translation'], $this->denied([new DeleteCommand($definition, $key(self::CROSS_SELLING_SHARED), $existence)]));
+    }
+
+    public function testPersonaCustomersMustBeCustomersTheUserSees(): void
+    {
+        $promotion = Uuid::randomHex();
+        $add = fn (string $customer, bool $delete = false) => $this->assign(PromotionPersonaCustomerDefinition::class, ['promotion_id' => $promotion, 'customer_id' => $customer], $delete);
+
+        static::assertSame([], $this->denied([$add(self::CUSTOMER_DE)]));
+        static::assertSame([], $this->denied([$add(self::CUSTOMER_EN_BOUND_DE)]));
+        static::assertSame([], $this->denied([$add(self::CUSTOMER_EN_ORDERED_DE)]), 'ordered in the user\'s channel');
+        static::assertSame(['promotion_persona_customer'], $this->denied([$add(self::CUSTOMER_EN)]));
+        static::assertSame(['promotion_persona_customer'], $this->denied([$add(Uuid::randomHex())]));
+    }
+
+    public function testNumberRangesAndDocumentSettingsFollowTheirChannel(): void
+    {
+        $numberRange = $this->definition(NumberRangeSalesChannelDefinition::class);
+        static::assertSame([], $this->denied([$this->update($numberRange, self::NUMBER_RANGE_DE, ['number_range_id' => Uuid::randomBytes()])]));
+        static::assertSame(['number_range_sales_channel'], $this->denied([$this->update($numberRange, self::NUMBER_RANGE_EN, ['number_range_id' => Uuid::randomBytes()])]));
+        static::assertSame(['number_range_sales_channel'], $this->denied([$this->update($numberRange, self::NUMBER_RANGE_DE, ['sales_channel_id' => Uuid::fromHexToBytes(Ids::EN)])]));
+        static::assertSame(['number_range_sales_channel'], $this->denied([$this->insert($numberRange, Uuid::randomHex(), ['sales_channel_id' => Uuid::fromHexToBytes(Ids::EN)])]));
+        static::assertSame(['number_range_sales_channel'], $this->denied([$this->delete($numberRange, self::NUMBER_RANGE_EN)]));
+
+        $documents = $this->definition(self::documentSettings());
+        static::assertSame([], $this->denied([$this->insert($documents, Uuid::randomHex(), ['sales_channel_id' => Uuid::fromHexToBytes(Ids::DE)])]));
+        static::assertSame([], $this->denied([$this->delete($documents, self::DOCUMENT_CONFIG_DE)]));
+        static::assertSame(['document_base_config_sales_channel'], $this->denied([$this->update($documents, self::DOCUMENT_CONFIG_ALL, ['sales_channel_id' => Uuid::fromHexToBytes(Ids::DE)])]), 'the setting for all channels');
+        static::assertSame(['document_base_config_sales_channel'], $this->denied([$this->insert($documents, Uuid::randomHex(), ['sales_channel_id' => Uuid::fromHexToBytes(Ids::EN)])]));
+    }
+
+    public function testCustomerGroupRegistrationOnlyInTheUsersChannels(): void
+    {
+        $group = Uuid::randomHex();
+        $class = CustomerGroupRegistrationSalesChannelDefinition::class;
+        static::assertSame([], $this->denied([$this->assign($class, ['customer_group_id' => $group, 'sales_channel_id' => Ids::DE])]));
+        static::assertSame(['customer_group_registration_sales_channels'], $this->denied([$this->assign($class, ['customer_group_id' => $group, 'sales_channel_id' => Ids::EN])]));
+        static::assertSame(['customer_group_registration_sales_channels'], $this->denied([$this->assign($class, ['customer_group_id' => $group, 'sales_channel_id' => Ids::EN], delete: true)]));
+    }
+
+    public function testTheGuardRefusesBeforeShopwaresListeners(): void
+    {
+        // Shopware's customer language check reads the channel through the user's filtered context and adds its own error
+        $seen = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addSubscriber($this->guard());
+        $dispatcher->addListener(PreWriteValidationEvent::class, static function (PreWriteValidationEvent $event) use (&$seen): void {
+            $seen[] = \count($event->getExceptions()->getExceptions());
+        });
+        $register = fn (string $channel) => new PreWriteValidationEvent(
+            WriteContext::createFromContext(Ids::context()),
+            [$this->insert($this->definition(CustomerDefinition::class), Uuid::randomHex(), ['sales_channel_id' => Uuid::fromHexToBytes($channel)])],
+        );
+
+        $refused = $dispatcher->dispatch($register(Ids::EN));
+        static::assertSame([1], $seen, 'Shopware\'s listeners still run, after the refusal');
+        static::assertInstanceOf(ChannelScopeException::class, $refused->getExceptions()->getExceptions()[0]);
+
+        $dispatcher->dispatch($register(Ids::DE));
+        static::assertSame([1, 0], $seen);
+    }
+
+    public function testDeletesAllowedBeforeShopwaresDeleteListenersAreNotCheckedAgain(): void
+    {
+        $checked = new CheckedDeletes();
+        $guard = $this->guard($checked);
+        $write = WriteContext::createFromContext(Ids::context());
+        $delete = $this->delete($this->definition(CustomerDefinition::class), self::CUSTOMER_EN);
+        $update = $this->update($this->definition(CustomerDefinition::class), self::CUSTOMER_EN, ['first_name' => 'x']);
+
+        $event = new PreWriteValidationEvent($write, [$delete, $update]);
+        $guard->onPreWrite($event);
+        static::assertCount(2, $event->getExceptions()->getExceptions(), 'not marked: every command is checked');
+
+        $write = WriteContext::createFromContext(Ids::context());
+        $checked->markAllowed($write);
+        $event = new PreWriteValidationEvent($write, [$delete, $update]);
+        $guard->onPreWrite($event);
+        static::assertCount(1, $event->getExceptions()->getExceptions(), 'marked: the deletes were checked before, the update still is');
+    }
+
+    public function testRecordsOfGlobalRecordsFollowThem(): void
+    {
+        foreach (['shipping_method_tag' => ['shipping_method_id', 'tag_id'], 'product_sorting_translation' => ['product_sorting_id', 'language_id']] as $entity => $key) {
+            static::assertSame([$entity], $this->denied([$this->mocked(InsertCommand::class, $entity, array_fill_keys($key, Uuid::randomHex()))]), $entity);
+            static::assertSame([$entity], $this->denied([$this->mocked(DeleteCommand::class, $entity, array_fill_keys($key, Uuid::randomHex()))]), $entity);
+        }
+        static::assertSame(['shipping_method_price'], $this->denied([$this->mocked(UpdateCommand::class, 'shipping_method_price', ['id' => Uuid::randomHex()], ['quantity_start' => 7])]));
+        static::assertSame(['shipping_method_price'], $this->denied([$this->mocked(InsertCommand::class, 'shipping_method_price', ['id' => Uuid::randomHex()])]));
+    }
+
+    public function testRuleTagsOnlyForNewRules(): void
+    {
+        $rule = Uuid::randomHex();
+        $tag = ['rule_id' => $rule, 'tag_id' => Uuid::randomHex()];
+        static::assertSame(['rule_tag'], $this->denied([$this->mocked(InsertCommand::class, 'rule_tag', $tag)]), 'an existing rule');
+        static::assertSame(['rule_tag'], $this->denied([$this->mocked(DeleteCommand::class, 'rule_tag', $tag)]));
+        static::assertSame([], $this->denied([
+            $this->insert($this->definition(RuleDefinition::class), $rule, []),
+            $this->mocked(InsertCommand::class, 'rule_tag', $tag),
+        ]), 'a new rule with its tags');
+    }
+
+    public function testThemeRecordsFollowTheTheme(): void
+    {
+        foreach (['theme_translation' => 'theme_id', 'theme_media' => 'theme_id'] as $entity => $column) {
+            static::assertSame([], $this->denied([$this->mocked(UpdateCommand::class, $entity, [$column => self::THEME_DE, 'language_id' => Uuid::randomHex()], ['description' => 'x'])]), $entity);
+            static::assertSame([$entity], $this->denied([$this->mocked(InsertCommand::class, $entity, [$column => self::THEME_EN, 'media_id' => Uuid::randomHex()])]), $entity);
+            static::assertSame([$entity], $this->denied([$this->mocked(DeleteCommand::class, $entity, [$column => self::THEME_SHARED, 'media_id' => Uuid::randomHex()])]), $entity . ': shared');
+        }
+        static::assertSame([], $this->denied([$this->mocked(InsertCommand::class, 'theme_child', ['parent_id' => self::THEME_DE, 'child_id' => self::THEME_DE_CHILD])]));
+        static::assertSame(['theme_child'], $this->denied([$this->mocked(InsertCommand::class, 'theme_child', ['parent_id' => self::THEME_EN, 'child_id' => self::THEME_DE])]));
+        static::assertSame(['theme_child'], $this->denied([$this->mocked(DeleteCommand::class, 'theme_child', ['parent_id' => self::THEME_DE, 'child_id' => self::THEME_EN])]), 'the child must be the user\'s too');
+    }
 
     public function testOrdersOfTheUsersChannelCanChange(): void
     {
@@ -345,35 +527,8 @@ class WriteGuardSubscriberTest extends TestCase
      */
     private function denied(array $commands, ?Context $context = null): array
     {
-        $lookup = new StaticScopeLookup(
-            orders: [self::ORDER_DE => Ids::DE, self::ORDER_EN => Ids::EN],
-            children: [self::ITEM_DE => self::ORDER_DE, self::ITEM_EN => self::ORDER_EN],
-            customers: [
-                self::CUSTOMER_DE => ['salesChannelId' => Ids::DE, 'boundSalesChannelId' => null],
-                self::CUSTOMER_EN => ['salesChannelId' => Ids::EN, 'boundSalesChannelId' => null],
-                self::CUSTOMER_EN_BOUND_DE => ['salesChannelId' => Ids::EN, 'boundSalesChannelId' => Ids::DE],
-            ],
-            addresses: [self::ADDRESS_EN => self::CUSTOMER_EN],
-            parents: [self::RECOVERY_EN => self::CUSTOMER_EN],
-            products: [self::PRODUCT_DE => [Ids::DE], self::PRODUCT_SHARED => [Ids::DE, Ids::EN], self::PRODUCT_EN => [Ids::EN]],
-            productChildren: [self::PRICE_SHARED => self::PRODUCT_SHARED],
-            channelRecords: [
-                self::VISIBILITY_SHARED_DE => ['product' => self::PRODUCT_SHARED, 'channel' => Ids::DE],
-                self::VISIBILITY_SHARED_EN => ['product' => self::PRODUCT_SHARED, 'channel' => Ids::EN],
-            ],
-            reviews: [self::REVIEW_EN => Ids::EN],
-            settings: [self::CONFIG_DE => Ids::DE, self::CONFIG_EN => Ids::EN, self::CONFIG_ALL => '', self::CONFIG_DE_LISTING => Ids::DE],
-            analytics: [self::ANALYTICS_DE => [Ids::DE], self::ANALYTICS_EN => [Ids::EN]],
-            landingPages: [self::LANDING_DE => [Ids::DE], self::LANDING_SHARED => [Ids::DE, Ids::EN]],
-            configKeys: [
-                self::CONFIG_DE => 'core.cart.maxQuantity',
-                self::CONFIG_EN => 'core.cart.maxQuantity',
-                self::CONFIG_ALL => 'core.cart.maxQuantity',
-                self::CONFIG_DE_LISTING => 'core.listing.productsPerPage',
-            ],
-        );
         $event = new PreWriteValidationEvent(WriteContext::createFromContext($context ?? Ids::context()), $commands);
-        (new WriteGuardSubscriber(Ids::scope(), $lookup))->onPreWrite($event);
+        $this->guard()->onPreWrite($event);
 
         $entities = [];
         foreach ($event->getExceptions()->getExceptions() as $exception) {
@@ -382,6 +537,62 @@ class WriteGuardSubscriberTest extends TestCase
         }
 
         return $entities;
+    }
+
+    private function guard(?CheckedDeletes $checked = null): WriteGuardSubscriber
+    {
+        $lookup = new StaticScopeLookup(
+            orders: [self::ORDER_DE => Ids::DE, self::ORDER_EN => Ids::EN],
+            children: [self::ITEM_DE => self::ORDER_DE, self::ITEM_EN => self::ORDER_EN],
+            customers: [
+                self::CUSTOMER_DE => ['salesChannelId' => Ids::DE, 'boundSalesChannelId' => null],
+                self::CUSTOMER_EN => ['salesChannelId' => Ids::EN, 'boundSalesChannelId' => null],
+                self::CUSTOMER_EN_BOUND_DE => ['salesChannelId' => Ids::EN, 'boundSalesChannelId' => Ids::DE],
+                self::CUSTOMER_EN_ORDERED_DE => ['salesChannelId' => Ids::EN, 'boundSalesChannelId' => null],
+            ],
+            customerOrders: [self::CUSTOMER_EN_ORDERED_DE => [Ids::EN, Ids::DE], self::CUSTOMER_EN => [Ids::EN]],
+            addresses: [self::ADDRESS_EN => self::CUSTOMER_EN],
+            parents: [self::RECOVERY_EN => self::CUSTOMER_EN, self::ASSIGNED_DE => self::CROSS_SELLING_DE, self::ASSIGNED_SHARED => self::CROSS_SELLING_SHARED],
+            products: [self::PRODUCT_DE => [Ids::DE], self::PRODUCT_SHARED => [Ids::DE, Ids::EN], self::PRODUCT_EN => [Ids::EN]],
+            productChildren: [self::PRICE_SHARED => self::PRODUCT_SHARED, self::CROSS_SELLING_DE => self::PRODUCT_DE, self::CROSS_SELLING_SHARED => self::PRODUCT_SHARED],
+            channelRecords: [
+                self::VISIBILITY_SHARED_DE => ['product' => self::PRODUCT_SHARED, 'channel' => Ids::DE],
+                self::VISIBILITY_SHARED_EN => ['product' => self::PRODUCT_SHARED, 'channel' => Ids::EN],
+            ],
+            reviews: [self::REVIEW_EN => Ids::EN],
+            settings: [
+                self::CONFIG_DE => Ids::DE, self::CONFIG_EN => Ids::EN, self::CONFIG_ALL => '', self::CONFIG_DE_LISTING => Ids::DE,
+                self::NUMBER_RANGE_DE => Ids::DE, self::NUMBER_RANGE_EN => Ids::EN, self::DOCUMENT_CONFIG_ALL => '', self::DOCUMENT_CONFIG_DE => Ids::DE,
+            ],
+            analytics: [self::ANALYTICS_DE => [Ids::DE], self::ANALYTICS_EN => [Ids::EN]],
+            themes: [self::THEME_DE => [Ids::DE], self::THEME_EN => [Ids::EN], self::THEME_SHARED => [Ids::DE, Ids::EN], self::THEME_DE_CHILD => [Ids::DE]],
+            landingPages: [self::LANDING_DE => [Ids::DE], self::LANDING_SHARED => [Ids::DE, Ids::EN]],
+            configKeys: [
+                self::CONFIG_DE => 'core.cart.maxQuantity',
+                self::CONFIG_EN => 'core.cart.maxQuantity',
+                self::CONFIG_ALL => 'core.cart.maxQuantity',
+                self::CONFIG_DE_LISTING => 'core.listing.productsPerPage',
+            ],
+        );
+
+        return new WriteGuardSubscriber(Ids::scope(), $lookup, null, null, $checked);
+    }
+
+    /**
+     * The definition of document_base_config_sales_channel: its namespace changed in Shopware 6.7.16.
+     *
+     * @return class-string<EntityDefinition>
+     */
+    private static function documentSettings(): string
+    {
+        foreach (['DocumentV2', 'Document'] as $namespace) {
+            $class = 'Shopware\\Core\\Checkout\\' . $namespace . '\\Aggregate\\DocumentBaseConfigSalesChannel\\DocumentBaseConfigSalesChannelDefinition';
+            // @phpstan-ignore function.alreadyNarrowedType (true on 6.7.16 and newer, where the class moved; false on 6.7.14 for DocumentV2)
+            if (is_subclass_of($class, EntityDefinition::class)) {
+                return $class;
+            }
+        }
+        static::fail('no definition of document_base_config_sales_channel');
     }
 
     /**
@@ -393,6 +604,8 @@ class WriteGuardSubscriberTest extends TestCase
         /** @var list<class-string<EntityDefinition>> $definitions Commercial's review summary definition is optional */
         $definitions = [
             OrderDefinition::class, OrderLineItemDefinition::class, OrderTagDefinition::class, CustomerTagDefinition::class, CustomerDefinition::class, CustomerAddressDefinition::class, CustomerRecoveryDefinition::class, SalesChannelDefinition::class, AclRoleSalesChannelDefinition::class, ProductDefinition::class, ProductPriceDefinition::class, ProductVisibilityDefinition::class, ProductReviewDefinition::class, SystemConfigDefinition::class, ProductSortingDefinition::class, LandingPageDefinition::class, LandingPageTranslationDefinition::class, LandingPageSalesChannelDefinition::class, SalesChannelCountryDefinition::class, SalesChannelAnalyticsDefinition::class, RuleDefinition::class, RuleConditionDefinition::class, PaymentMethodDefinition::class,
+            ProductCategoryTreeDefinition::class, ProductStreamMappingDefinition::class, ProductCrossSellingDefinition::class, ProductCrossSellingAssignedProductsDefinition::class, ProductCrossSellingTranslationDefinition::class,
+            PromotionPersonaCustomerDefinition::class, NumberRangeSalesChannelDefinition::class, self::documentSettings(), CustomerGroupRegistrationSalesChannelDefinition::class,
             ...(class_exists(ProductReviewSummaryDefinition::class) ? [ProductReviewSummaryDefinition::class] : []),
         ];
         $registry ??= new StaticDefinitionInstanceRegistry(
@@ -437,6 +650,24 @@ class WriteGuardSubscriberTest extends TestCase
         return $delete
             ? new DeleteCommand($definition, $key, $this->existence($definition->getEntityName(), true))
             : new InsertCommand($definition, $key, $key, $this->existence($definition->getEntityName(), false), '');
+    }
+
+    /**
+     * A command of an entity the test registry doesn't hold (Storefront's themes aren't in every test setup).
+     *
+     * @param class-string<WriteCommand> $class
+     * @param array<string, string> $primaryKey hex
+     * @param array<string, mixed> $payload
+     */
+    private function mocked(string $class, string $entity, array $primaryKey, array $payload = []): WriteCommand
+    {
+        $key = array_map(static fn (string $id) => Uuid::fromHexToBytes($id), $primaryKey);
+        $command = $this->createMock($class);
+        $command->method('getEntityName')->willReturn($entity);
+        $command->method('getPrimaryKey')->willReturn($key);
+        $command->method('getPayload')->willReturn($class === DeleteCommand::class ? [] : $payload + $key);
+
+        return $command;
     }
 
     private function delete(EntityDefinition $definition, string $id): DeleteCommand

@@ -209,10 +209,33 @@ class ReadFilterSubscriberTest extends TestCase
     public function testEveryGuardedProductDetailIsAlsoFiltered(): void
     {
         // mapping tables have no search route of their own
-        $mappings = ['product_category', 'product_option', 'product_property', 'product_tag', 'product_custom_field_set'];
-        foreach (array_diff(WriteGuardSubscriber::PRODUCT_WRITE_CHILDREN, $mappings) as $entity) {
+        $mappings = ['product_category', 'product_option', 'product_property', 'product_tag', 'product_custom_field_set', 'product_category_tree', 'product_stream_mapping'];
+        foreach ([...array_diff(WriteGuardSubscriber::PRODUCT_WRITE_CHILDREN, $mappings), ...array_keys(WriteGuardSubscriber::CROSS_SELLING_CHILDREN)] as $entity) {
             static::assertNotNull((new ScopeRules())->readFilter($entity, [Ids::DE]), $entity . ' is guarded on write but readable for all channels');
         }
+    }
+
+    public function testCrossSellingAssignmentsAndTranslationsGoThroughTheCrossSellingsProduct(): void
+    {
+        $assigned = (new ScopeRules())->readFilter('product_cross_selling_assigned_products', [Ids::DE]);
+        static::assertInstanceOf(OrFilter::class, $assigned);
+        static::assertSame(['crossSelling.product.visibilities.salesChannelId', 'crossSelling.product.parent.visibilities.salesChannelId'], $this->fields($assigned));
+
+        $translation = (new ScopeRules())->readFilter('product_cross_selling_translation', [Ids::DE]);
+        static::assertInstanceOf(OrFilter::class, $translation);
+        static::assertSame(['productCrossSelling.product.visibilities.salesChannelId', 'productCrossSelling.product.parent.visibilities.salesChannelId'], $this->fields($translation));
+    }
+
+    public function testNumberRangesDocumentSettingsAndRegistrationsOfOtherChannelsAreHidden(): void
+    {
+        foreach (['number_range_sales_channel', 'document_base_config_sales_channel'] as $entity) {
+            static::assertEquals(
+                new OrFilter([new EqualsAnyFilter('salesChannelId', [Ids::DE]), new EqualsFilter('salesChannelId', null)]),
+                (new ScopeRules())->readFilter($entity, [Ids::DE]),
+                $entity,
+            );
+        }
+        static::assertEquals(new EqualsAnyFilter('salesChannelId', [Ids::DE]), (new ScopeRules())->readFilter('customer_group_registration_sales_channels', [Ids::DE]));
     }
 
     public function testEntitiesWithoutARuleStayUntouched(): void

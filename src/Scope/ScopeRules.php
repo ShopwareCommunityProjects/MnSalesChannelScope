@@ -74,11 +74,18 @@ class ScopeRules implements ReadRule
         'product_translation',
     ];
 
+    /** Entities that belong to a product through a cross-selling: entity => path to the product. */
+    public const CROSS_SELLING_CHILDREN = [
+        'product_cross_selling_assigned_products' => 'crossSelling.product.',
+        'product_cross_selling_translation' => 'productCrossSelling.product.',
+    ];
+
     /**
      * Records that belong to one sales channel (column sales_channel_id) or,
      * without one, to all of them: configuration values (payment credentials
      * among them), SEO URLs and templates, domains, product comparison
-     * exports, files, and Commercial's review summaries (per product and channel).
+     * exports, files, Commercial's review summaries (per product and channel),
+     * number ranges and document settings of a channel.
      */
     public const CHANNEL_SETTINGS = [
         'system_config',
@@ -88,12 +95,14 @@ class ScopeRules implements ReadRule
         'product_export',
         'sales_channel_file',
         'product_review_summary',
+        'number_range_sales_channel',
+        'document_base_config_sales_channel',
     ];
 
     /**
      * What a sales channel offers (column / primary key sales_channel_id):
      * countries, currencies, languages, payment and shipping methods, its
-     * translations and its theme.
+     * translations, its theme and the customer groups that register there.
      */
     public const CHANNEL_MAPPINGS = [
         'sales_channel_country',
@@ -103,6 +112,7 @@ class ScopeRules implements ReadRule
         'sales_channel_shipping_method',
         'sales_channel_translation',
         'theme_sales_channel',
+        'customer_group_registration_sales_channels',
     ];
 
     /**
@@ -118,6 +128,7 @@ class ScopeRules implements ReadRule
             $entity === 'customer_address', $entity === 'customer_recovery' => $this->customer('customer.', $salesChannelIds),
             $entity === 'product' => $this->product('', $salesChannelIds),
             \in_array($entity, self::PRODUCT_CHILDREN, true) => $this->product('product.', $salesChannelIds),
+            isset(self::CROSS_SELLING_CHILDREN[$entity]) => $this->product(self::CROSS_SELLING_CHILDREN[$entity], $salesChannelIds),
             $entity === 'product_review' => new EqualsAnyFilter('salesChannelId', $salesChannelIds),
             $entity === 'main_category' => new EqualsAnyFilter('salesChannelId', $salesChannelIds),
             $entity === 'category' => $this->categories?->readFilter($salesChannelIds),

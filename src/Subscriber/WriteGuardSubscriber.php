@@ -8,8 +8,10 @@ use Mn\SalesChannelScope\Exception\ChannelScopeException;
 use Mn\SalesChannelScope\Scope\ChannelScope;
 use Mn\SalesChannelScope\Scope\ConfigRules;
 use Mn\SalesChannelScope\Scope\ScopeRules;
+use Mn\SalesChannelScope\Write\CheckedDeletes;
 use Mn\SalesChannelScope\Write\ScopeLookup;
 use Shopware\Core\Defaults;
+use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\DeleteCommand;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\InsertCommand;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\WriteCommand;
@@ -38,6 +40,10 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  *   below such a category; no deleting or moving of a subtree that holds
  *   another channel's entry category; products can only be assigned to
  *   categories the user sees;
+ * - cross-selling assignments and translations: as the cross-selling's
+ *   product; only products the user sees can be assigned;
+ * - persona customers of a promotion: only customers the user sees (the
+ *   promotion itself is PromotionGuardSubscriber's);
  * - sales channel entry categories: only categories the user may edit;
  * - sales channel settings (configuration, SEO URLs and templates, domains):
  *   only those of their channels, none that apply to all channels;
@@ -46,9 +52,18 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * - what a sales channel offers (countries, currencies, languages, payment
  *   and shipping methods, translations, theme assignment) and its analytics:
  *   only for their channels;
- * - themes: only those used by their channels only;
- * - rules: only new ones (with their conditions); payment and shipping
- *   methods and Commercial's dynamic access rules not at all.
+ * - themes and their translations, media and child themes: only those used
+ *   by their channels only;
+ * - rules: only new ones (with their conditions and tags); payment and
+ *   shipping methods (with their prices and tags), product sortings (with
+ *   their translations) and Commercial's dynamic access rules not at all.
+ *
+ * It runs before Shopware's own write listeners (PRIORITY), so its refusal
+ * comes first; Shopware's listeners and the tagged write rules still run
+ * (some of Shopware's add their own error, e.g. a customer registered in
+ * another channel). Deletes are checked earlier, before Shopware's delete
+ * listeners (DeleteGuardSubscriber); deletes allowed there aren't checked
+ * again (CheckedDeletes).
  *
  * @internal the built-in write guard; it may become stricter in any version
  */
@@ -68,7 +83,25 @@ class WriteGuardSubscriber implements EventSubscriberInterface
         'product_tag',
         'product_custom_field_set',
         'product_translation',
+        'product_category_tree',
+        'product_stream_mapping',
     ];
+
+    /** Records that belong to a product through a cross-selling: entity => column of the cross-selling id. */
+    public const CROSS_SELLING_CHILDREN = [
+        'product_cross_selling_assigned_products' => 'cross_selling_id',
+        'product_cross_selling_translation' => 'product_cross_selling_id',
+    ];
+
+    /** Records of a theme: entity => columns of the themes they belong to (each must be the user's only). */
+    public const THEME_CHILDREN = [
+        'theme_translation' => ['theme_id'],
+        'theme_media' => ['theme_id'],
+        'theme_child' => ['parent_id', 'child_id'],
+    ];
+
+    /** Runs before Shopware's write listeners (default priority 0). */
+    public const PRIORITY = 1000;
 
     /** Records that apply to all sales channels, which Shopware's promotion editor role can change. */
     public const GLOBAL_RECORDS = [
@@ -76,6 +109,8 @@ class WriteGuardSubscriber implements EventSubscriberInterface
         'payment_method_translation',
         'shipping_method',
         'shipping_method_translation',
+        'shipping_method_tag',
+        'shipping_method_price',
         'swag_dynamic_access_category_rule',
         'swag_dynamic_access_product_rule',
         'swag_dynamic_access_landing_page_rule',
@@ -99,25 +134,38 @@ class WriteGuardSubscriber implements EventSubscriberInterface
         private readonly ScopeLookup $lookup,
         private readonly ?CategoryTrees $categories = null,
         ?ConfigRules $config = null,
+        private readonly ?CheckedDeletes $checkedDeletes = null,
     ) {
         $this->config = $config ?? new ConfigRules();
     }
 
     public static function getSubscribedEvents(): array
     {
-        return [PreWriteValidationEvent::class => 'onPreWrite'];
+        return [PreWriteValidationEvent::class => ['onPreWrite', self::PRIORITY]];
     }
 
     public function onPreWrite(PreWriteValidationEvent $event): void
     {
-        $ids = $this->scope->salesChannelIds($event->getContext());
+        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
+        foreach ($this->refusals($event->getCommands(), $event->getContext(), $skipDeletes) as $refusal) {
+            $event->getExceptions()->add($refusal);
+        }
+    }
+
+    /**
+     * @param list<WriteCommand> $commands
+     *
+     * @return list<ChannelScopeException>
+     */
+    private function refusals(array $commands, Context $context, bool $skipDeletes): array
+    {
+        $ids = $this->scope->salesChannelIds($context);
         if ($ids === null) {
-            return;
+            return [];
         }
 
         $allowed = array_flip($ids);
-        $commands = $event->getCommands();
-        [$newOrders, $newCustomers, $newProducts] = $this->inserted($commands);
+        [$newOrders, $newCustomers, $newProducts, $newCrossSellings] = $this->inserted($commands);
 
         $newCategories = [];
         $newLandingPages = [];
@@ -134,15 +182,22 @@ class WriteGuardSubscriber implements EventSubscriberInterface
             }
         }
 
+        $refusals = [];
         foreach ($commands as $command) {
+            if ($skipDeletes && $command instanceof DeleteCommand) {
+                continue;
+            }
             $reason = $this->denyGlobal($command, $newRules)
                 ?? $this->deny($command, $allowed, $newOrders, $newCustomers, $newLandingPages)
                 ?? $this->denyProduct($command, $allowed, $newProducts)
+                ?? $this->denyCrossSelling($command, $allowed, $newProducts, $newCrossSellings)
                 ?? $this->denyCategory($command, $ids, $newCategories);
             if ($reason !== null) {
-                $event->getExceptions()->add(ChannelScopeException::writeDenied($command->getEntityName(), $reason));
+                $refusals[] = ChannelScopeException::writeDenied($command->getEntityName(), $reason);
             }
         }
+
+        return $refusals;
     }
 
     /**
@@ -161,8 +216,8 @@ class WriteGuardSubscriber implements EventSubscriberInterface
         if ($entity === 'rule' && !$command instanceof InsertCommand) {
             return 'rules apply to all sales channels; you can create new ones';
         }
-        if ($entity === 'rule_condition') {
-            $rule = $this->hex($command->getPayload()['rule_id'] ?? null);
+        if ($entity === 'rule_condition' || $entity === 'rule_tag') {
+            $rule = $this->hex($command->getPayload()['rule_id'] ?? $command->getPrimaryKey()['rule_id'] ?? null);
             if (!$command instanceof InsertCommand || $rule === null || !isset($newRules[$rule])) {
                 return 'rules apply to all sales channels; you can create new ones';
             }
@@ -172,17 +227,18 @@ class WriteGuardSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Orders and customers inserted in the same write (their children are checked against them).
+     * Orders, customers, products and cross-sellings inserted in the same write (their children are checked against them).
      *
      * @param list<WriteCommand> $commands
      *
-     * @return array{array<string, ?string>, array<string, array{salesChannelId: string, boundSalesChannelId: ?string}>, array<string, list<string>>}
+     * @return array{array<string, ?string>, array<string, array{salesChannelId: string, boundSalesChannelId: ?string}>, array<string, list<string>>, array<string, ?string>}
      */
     private function inserted(array $commands): array
     {
         $orders = [];
         $customers = [];
         $products = [];
+        $crossSellings = [];
         foreach ($commands as $command) {
             if ($command instanceof InsertCommand && $command->getEntityName() === 'product' && \is_string($id = $command->getPrimaryKey()['id'] ?? null)) {
                 $products[Uuid::fromBytesToHex($id)] ??= [];
@@ -210,10 +266,62 @@ class WriteGuardSubscriber implements EventSubscriberInterface
                     'salesChannelId' => (string) $this->hex($payload['sales_channel_id'] ?? null),
                     'boundSalesChannelId' => $this->hex($payload['bound_sales_channel_id'] ?? null),
                 ];
+            } elseif ($command->getEntityName() === 'product_cross_selling') {
+                $crossSellings[Uuid::fromBytesToHex($id)] = \is_string($payload['product_id'] ?? null) ? $payload['product_id'] : null;
             }
         }
 
-        return [$orders, $customers, $products];
+        return [$orders, $customers, $products, $crossSellings];
+    }
+
+    /**
+     * Cross-selling assignments and translations follow the cross-selling's
+     * product (shared products are read-only); an assigned product must be
+     * one the user sees.
+     *
+     * @param array<string, int> $allowed
+     * @param array<string, list<string>> $newProducts
+     * @param array<string, ?string> $newCrossSellings cross-selling id (hex) => product id (bytes)
+     */
+    private function denyCrossSelling(WriteCommand $command, array $allowed, array $newProducts, array $newCrossSellings): ?string
+    {
+        $entity = $command->getEntityName();
+        $column = self::CROSS_SELLING_CHILDREN[$entity] ?? null;
+        if ($column === null) {
+            return null;
+        }
+        $primaryKey = $command->getPrimaryKey();
+        $payload = $command->getPayload();
+        $insert = $command instanceof InsertCommand;
+
+        $owned = function (mixed $crossSellingId) use ($allowed, $newProducts, $newCrossSellings): bool {
+            $hex = $this->hex($crossSellingId);
+            if ($hex === null) {
+                return false;
+            }
+            $productId = \array_key_exists($hex, $newCrossSellings)
+                ? $newCrossSellings[$hex]
+                : $this->lookup->productIdOf('product_cross_selling', ['id' => (string) $crossSellingId]);
+
+            return $productId !== null && $this->ownsProduct($productId, $allowed, $newProducts);
+        };
+
+        if (!$insert) {
+            $stored = $primaryKey[$column] ?? (\is_string($primaryKey['id'] ?? null) ? $this->lookup->parentOf($entity, $column, $primaryKey['id']) : null);
+            if (!$owned($stored)) {
+                return 'its cross-selling\'s product is also sold in other sales channels';
+            }
+        }
+        if (($insert || \array_key_exists($column, $payload)) && !$owned($payload[$column] ?? $primaryKey[$column] ?? null)) {
+            return 'its cross-selling\'s product is also sold in other sales channels';
+        }
+
+        $assigned = $entity === 'product_cross_selling_assigned_products' ? $payload['product_id'] ?? null : null;
+        if (\is_string($assigned) && !isset($newProducts[(string) $this->hex($assigned)]) && !$this->sees($this->lookup->productChannels($assigned), $allowed)) {
+            return 'only products of your sales channels can be assigned';
+        }
+
+        return null;
     }
 
     /**
@@ -260,7 +368,7 @@ class WriteGuardSubscriber implements EventSubscriberInterface
             return $editable($category) ? null : 'its category is also used by other sales channels';
         }
 
-        if ($entity === 'product_category' || $entity === 'main_category') {
+        if ($entity === 'product_category' || $entity === 'product_category_tree' || $entity === 'main_category') {
             $category = $this->hex($payload['category_id'] ?? $primaryKey['category_id'] ?? null);
             if ($category !== null && !isset($newCategories[$category]) && !$this->categories->isVisible($category, $channels)) {
                 return 'products can only be assigned to categories of your sales channels';
@@ -373,6 +481,17 @@ class WriteGuardSubscriber implements EventSubscriberInterface
             }
 
             return null;
+        }
+
+        if ($entity === 'promotion_persona_customer' && $insert) {
+            $customerId = $primaryKey['customer_id'] ?? $payload['customer_id'] ?? null;
+            $hex = $this->hex($customerId);
+            $visible = $hex !== null && (isset($newCustomers[$hex])
+                ? isset($allowed[$newCustomers[$hex]['salesChannelId']])
+                : \is_string($customerId) && ($this->ownsCustomer($this->lookup->customerChannels($customerId), $allowed) || $this->sees($this->lookup->customerOrderChannels($customerId), $allowed)));
+
+            // the promotion itself is checked by PromotionGuardSubscriber
+            return $visible ? null : 'only customers of your sales channels can be added';
         }
 
         if ($entity === 'customer_recovery') {
@@ -533,6 +652,14 @@ class WriteGuardSubscriber implements EventSubscriberInterface
             return null;
         }
 
+        foreach (self::THEME_CHILDREN[$entity] ?? [] as $column) {
+            $theme = $primaryKey[$column] ?? $payload[$column] ?? null;
+            $channels = \is_string($theme) ? $this->lookup->themeChannels($theme) : [];
+            if ($channels === [] || array_diff($channels, array_keys($allowed)) !== []) {
+                return 'the theme is also used by other sales channels';
+            }
+        }
+
         if ($entity === 'product_review_summary_translation') {
             $current = $this->lookup->settingChannel('product_review_summary', ['id' => (string) ($primaryKey['product_review_summary_id'] ?? '')]);
             if ($current === null && $insert) {
@@ -545,7 +672,7 @@ class WriteGuardSubscriber implements EventSubscriberInterface
             return null;
         }
 
-        if ($entity === 'product_sorting') {
+        if ($entity === 'product_sorting' || $entity === 'product_sorting_translation') {
             return 'product sortings apply to all sales channels';
         }
 

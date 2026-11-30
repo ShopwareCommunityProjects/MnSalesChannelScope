@@ -119,4 +119,20 @@ interface ScopeLookup
      * @return list<string>
      */
     public function themeChannels(string $themeId): array;
+
+    /**
+     * Sales channels (hex) of the orders a customer placed (bytes id).
+     *
+     * @return list<string>
+     */
+    public function customerOrderChannels(string $customerId): array;
+
+    /**
+     * Sales channels (hex) of the orders whose documents use a media record
+     * as their file (bytes id): through document_file and the document's own
+     * file columns. Empty when the media record is no order document.
+     *
+     * @return list<string>
+     */
+    public function mediaOrderChannels(string $mediaId): array;
 }

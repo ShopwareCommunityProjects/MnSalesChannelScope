@@ -25,6 +25,8 @@ final class StaticScopeLookup implements ScopeLookup
      * @param array<string, list<string>> $analytics analytics id => sales channel ids
      * @param array<string, list<string>> $themes theme id => sales channel ids
      * @param array<string, string> $parents record id => parent id (descendants of order details)
+     * @param array<string, list<string>> $customerOrders customer id => sales channel ids of their orders
+     * @param array<string, list<string>> $mediaOrders media id => sales channel ids of the orders whose documents use it
      */
     public function __construct(
         private readonly array $orders = [],
@@ -41,6 +43,8 @@ final class StaticScopeLookup implements ScopeLookup
         private readonly array $analytics = [],
         private readonly array $themes = [],
         private readonly array $parents = [],
+        private readonly array $customerOrders = [],
+        private readonly array $mediaOrders = [],
     ) {
     }
 
@@ -84,6 +88,16 @@ final class StaticScopeLookup implements ScopeLookup
     public function themeChannels(string $themeId): array
     {
         return $this->themes[Uuid::fromBytesToHex($themeId)] ?? [];
+    }
+
+    public function customerOrderChannels(string $customerId): array
+    {
+        return $this->customerOrders[Uuid::fromBytesToHex($customerId)] ?? [];
+    }
+
+    public function mediaOrderChannels(string $mediaId): array
+    {
+        return $this->mediaOrders[Uuid::fromBytesToHex($mediaId)] ?? [];
     }
 
     public function landingPageChannels(string $landingPageId, string $versionId): ?array

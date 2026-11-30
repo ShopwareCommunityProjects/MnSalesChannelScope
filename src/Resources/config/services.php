@@ -24,18 +24,21 @@ use Mn\SalesChannelScope\Rule\ChannelColumnLookup;
 use Mn\SalesChannelScope\Rule\DbalChannelColumnLookup;
 use Mn\SalesChannelScope\Rule\SalesChannelColumnRule;
 use Mn\SalesChannelScope\Rule\OrderDescendantRule;
+use Mn\SalesChannelScope\Rule\OrderDocumentMediaRule;
 use Mn\SalesChannelScope\Rule\ParentChannelRule;
 use Mn\SalesChannelScope\Tags;
 use Mn\SalesChannelScope\Subscriber\WriteRuleSubscriber;
 use Mn\SalesChannelScope\Subscriber\AdminSearchGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\ChannelParameterGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\StateHistoryGuardSubscriber;
+use Mn\SalesChannelScope\Subscriber\StateTransitionGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\ChannelTotalsSubscriber;
 use Mn\SalesChannelScope\Subscriber\PromotionGuardSubscriber;
 use Mn\SalesChannelScope\Promotion\DbalPromotionSource;
 use Mn\SalesChannelScope\Promotion\PromotionSource;
 use Mn\SalesChannelScope\Subscriber\CloneGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\CmsGuardSubscriber;
+use Mn\SalesChannelScope\Subscriber\DeleteGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\ImitateCustomerGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\SystemConfigGuardSubscriber;
 use Mn\SalesChannelScope\Subscriber\ThemeGuardSubscriber;
@@ -43,6 +46,7 @@ use Mn\SalesChannelScope\Subscriber\ReadFilterSubscriber;
 use Mn\SalesChannelScope\Subscriber\WriteGuardSubscriber;
 use Mn\SalesChannelScope\Totals\ChannelTotals;
 use Mn\SalesChannelScope\Totals\DbalChannelTotals;
+use Mn\SalesChannelScope\Write\CheckedDeletes;
 use Mn\SalesChannelScope\Write\DbalScopeLookup;
 use Mn\SalesChannelScope\Write\ScopeLookup;
 use Shopware\Administration\Dashboard\OrderAmountService;
@@ -88,8 +92,9 @@ return static function (ContainerConfigurator $configurator): void {
     // Extension point: read and write rules (see docs/extending.md).
     $services->set(DbalChannelColumnLookup::class)->args([service(Connection::class)]);
     $services->alias(ChannelColumnLookup::class, DbalChannelColumnLookup::class);
+    $services->set(CheckedDeletes::class);
     $services->set(WriteRuleSubscriber::class)
-        ->args([service(ChannelScope::class), tagged_iterator(Tags::WRITE_RULE)])
+        ->args([service(ChannelScope::class), tagged_iterator(Tags::WRITE_RULE), service(CheckedDeletes::class)])
         ->tag('kernel.event_subscriber');
 
     // Newsletter recipients belong to the sales channel they subscribed in.
@@ -98,8 +103,38 @@ return static function (ContainerConfigurator $configurator): void {
         ->tag(Tags::READ_RULE)
         ->tag(Tags::WRITE_RULE);
 
+    // Tags of newsletter recipients follow their recipient.
+    $services->set('mn_channel_scope.rule.newsletter_recipient_tag', ParentChannelRule::class)
+        ->args(['newsletter_recipient_tag', 'newsletterRecipient', 'newsletter_recipient_id', 'newsletter_recipient', service(ChannelColumnLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+
+    // Referral tracking: the referring sales channel and the tracked order or customer must both be the user's.
+    $services->set('mn_channel_scope.rule.sales_channel_tracking_order', SalesChannelColumnRule::class)
+        ->args(['sales_channel_tracking_order', service(ChannelColumnLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+    $services->set('mn_channel_scope.rule.sales_channel_tracking_order.order', ParentChannelRule::class)
+        ->args(['sales_channel_tracking_order', 'order', 'order_id', 'order', service(ChannelColumnLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+    $services->set('mn_channel_scope.rule.sales_channel_tracking_customer', SalesChannelColumnRule::class)
+        ->args(['sales_channel_tracking_customer', service(ChannelColumnLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+    $services->set('mn_channel_scope.rule.sales_channel_tracking_customer.customer', ParentChannelRule::class)
+        ->args(['sales_channel_tracking_customer', 'customer', 'customer_id', 'customer', service(ChannelColumnLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+
     // Delivery positions, downloads, captures, refunds, document files follow their order.
     $services->set(OrderDescendantRule::class)
+        ->args([service(ScopeLookup::class)])
+        ->tag(Tags::READ_RULE)
+        ->tag(Tags::WRITE_RULE);
+
+    // Files of order documents (and their translations) follow the order.
+    $services->set(OrderDocumentMediaRule::class)
         ->args([service(ScopeLookup::class)])
         ->tag(Tags::READ_RULE)
         ->tag(Tags::WRITE_RULE);
@@ -115,7 +150,7 @@ return static function (ContainerConfigurator $configurator): void {
         ->tag(Tags::WRITE_RULE);
 
     $services->set(CmsGuardSubscriber::class)
-        ->args([service(ChannelScope::class), service(CmsPages::class)])
+        ->args([service(ChannelScope::class), service(CmsPages::class), service(CheckedDeletes::class)])
         ->tag('kernel.event_subscriber');
 
     $services->set(ReadFilterSubscriber::class)
@@ -131,7 +166,17 @@ return static function (ContainerConfigurator $configurator): void {
     $services->set(DbalScopeLookup::class)->args([service(Connection::class)]);
     $services->alias(ScopeLookup::class, DbalScopeLookup::class);
     $services->set(WriteGuardSubscriber::class)
-        ->args([service(ChannelScope::class), service(ScopeLookup::class), service(CategoryTrees::class), service(ConfigRules::class)])
+        ->args([service(ChannelScope::class), service(ScopeLookup::class), service(CategoryTrees::class), service(ConfigRules::class), service(CheckedDeletes::class)])
+        ->tag('kernel.event_subscriber');
+
+    // Deletes are checked by every write guard before Shopware's delete listeners run.
+    $services->set(DeleteGuardSubscriber::class)
+        ->args([service(ChannelScope::class), service(CheckedDeletes::class), [
+            service(WriteGuardSubscriber::class),
+            service(CmsGuardSubscriber::class),
+            service(PromotionGuardSubscriber::class),
+            service(WriteRuleSubscriber::class),
+        ]])
         ->tag('kernel.event_subscriber');
 
     $services->set(ImitateCustomerGuardSubscriber::class)
@@ -145,7 +190,7 @@ return static function (ContainerConfigurator $configurator): void {
     $services->set(DbalPromotionSource::class)->args([service(Connection::class)]);
     $services->alias(PromotionSource::class, DbalPromotionSource::class);
     $services->set(PromotionGuardSubscriber::class)
-        ->args([service(ChannelScope::class), service(PromotionSource::class)])
+        ->args([service(ChannelScope::class), service(PromotionSource::class), service(CheckedDeletes::class)])
         ->tag('kernel.event_subscriber');
 
     $services->set(AdminSearchGuardSubscriber::class)
@@ -156,6 +201,10 @@ return static function (ContainerConfigurator $configurator): void {
         ->args([service(ChannelScope::class), service(ScopeLookup::class)])
         ->tag('kernel.event_subscriber')
         ->tag(Tags::WRITE_RULE);
+
+    $services->set(StateTransitionGuardSubscriber::class)
+        ->args([service(ChannelScope::class), service(ScopeLookup::class)])
+        ->tag('kernel.event_subscriber');
 
     $services->set(ChannelParameterGuardSubscriber::class)
         ->args([service(ChannelScope::class), service('customer.repository')])

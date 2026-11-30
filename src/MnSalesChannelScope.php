@@ -11,6 +11,9 @@ use Shopware\Core\Framework\Plugin\Context\UninstallContext;
  */
 class MnSalesChannelScope extends Plugin
 {
+    /** The plugin's tables, dropped on uninstall unless the user data is kept. */
+    public const TABLES = ['mn_acl_role_sales_channel', 'mn_cms_page_sales_channel'];
+
     public function uninstall(UninstallContext $uninstallContext): void
     {
         parent::uninstall($uninstallContext);
@@ -21,7 +24,9 @@ class MnSalesChannelScope extends Plugin
 
         $connection = $this->container?->get(Connection::class);
         if ($connection instanceof Connection) {
-            $connection->executeStatement('DROP TABLE IF EXISTS `mn_acl_role_sales_channel`');
+            foreach (self::TABLES as $table) {
+                $connection->executeStatement('DROP TABLE IF EXISTS `' . $table . '`');
+            }
         }
     }
 }

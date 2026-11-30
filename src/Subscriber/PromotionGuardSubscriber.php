@@ -12,6 +12,8 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PreWriteValida
 use Shopware\Core\Framework\Routing\KernelListenerPriorities;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\PlatformRequest;
+use Mn\SalesChannelScope\Write\CheckedDeletes;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\DeleteCommand;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -58,6 +60,7 @@ class PromotionGuardSubscriber implements EventSubscriberInterface
     public function __construct(
         private readonly ChannelScope $scope,
         private readonly PromotionSource $source,
+        private readonly ?CheckedDeletes $checkedDeletes = null,
     ) {
     }
 
@@ -79,7 +82,11 @@ class PromotionGuardSubscriber implements EventSubscriberInterface
         $commands = $event->getCommands();
         [$promotions, $parents] = $this->inserted($commands);
 
+        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
         foreach ($commands as $command) {
+            if ($skipDeletes && $command instanceof DeleteCommand) {
+                continue;
+            }
             $reason = $this->deny($command, $ids, $promotions, $parents);
             if ($reason !== null) {
                 $event->getExceptions()->add(ChannelScopeException::writeDenied($command->getEntityName(), $reason));

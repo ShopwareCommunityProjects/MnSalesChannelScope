@@ -611,6 +611,24 @@ $repository('landing_page')->update([['id' => $landingPages['shared'], ...$third
 $repository('promotion')->update([['id' => $promotions['shared'], ...$third(['name' => 'Scope CI shared promotion'])]], $context);
 $repository('payment_method')->update([['id' => $paymentMethodId, ...$third(['name' => 'Scope CI payment'])]], $context);
 $repository('shipping_method')->update([['id' => $shippingMethodId, ...$third(['name' => 'Scope CI shipping'])]], $context);
+// and of the foreign order's document file (a media record that follows its order)
+$repository('media')->update([['id' => $documentMediaId, 'title' => 'Scope CI foreign document', 'tags' => [['id' => $tagId]], ...$third(['title' => 'Scope CI foreign document'])]], $context);
+$documentThumbnailId = Uuid::randomHex();
+$connection->insert('media_thumbnail', [
+    'id' => Uuid::fromHexToBytes($documentThumbnailId),
+    'media_id' => Uuid::fromHexToBytes($documentMediaId),
+    'media_thumbnail_size_id' => Uuid::fromHexToBytes($one('SELECT LOWER(HEX(id)) FROM media_thumbnail_size ORDER BY width LIMIT 1')),
+    'width' => 10,
+    'height' => 10,
+    'created_at' => $now(),
+]);
+// records that belong to the global records and the foreign theme: tags, translations, files, child themes
+$repository('product_sorting')->update([['id' => $sortingId, ...$third(['label' => 'Scope CI sorting'])]], $context);
+$repository('rule')->update([['id' => $spareRuleId, 'tags' => [['id' => $tagId]]]], $context);
+$repository('shipping_method')->update([['id' => $shippingMethodId, 'tags' => [['id' => $tagId]]]], $context);
+$themeMediaId = $create('media', ['private' => false]);
+$foreignChildThemeId = $create('theme', ['name' => 'Scope CI foreign child theme', 'author' => 'Scope CI', 'active' => true]);
+$repository('theme')->update([['id' => $foreignThemeId, 'media' => [['id' => $themeMediaId]], 'dependentThemes' => [['id' => $foreignChildThemeId]], ...$third(['description' => 'Scope CI foreign theme'])]], $context);
 
 // promotions: rules, persona customers and currency prices of the foreign promotion
 $repository('promotion')->update([[
@@ -651,6 +669,10 @@ $more = [
     'ruleCondition' => $one('SELECT LOWER(HEX(id)) FROM rule_condition WHERE rule_id = UNHEX(:id)', ['id' => $spareRuleId]),
     'customerAddress' => $foreignSecondAddressId,
     'orderAddress' => $foreignOrderAddressId,
+    'mediaThumbnail' => $documentThumbnailId,
+    'shippingMethodPrice' => $one('SELECT LOWER(HEX(id)) FROM shipping_method_price WHERE shipping_method_id = UNHEX(:id) LIMIT 1', ['id' => $shippingMethodId]),
+    'themeMedia' => $themeMediaId,
+    'foreignChildTheme' => $foreignChildThemeId,
 ];
 
 $targets = [

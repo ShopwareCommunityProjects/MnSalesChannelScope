@@ -11,6 +11,8 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\WriteCommand;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PostWriteValidationEvent;
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PreWriteValidationEvent;
 use Shopware\Core\Framework\Uuid\Uuid;
+use Mn\SalesChannelScope\Write\CheckedDeletes;
+use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\DeleteCommand;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
@@ -45,6 +47,7 @@ class CmsGuardSubscriber implements EventSubscriberInterface
     public function __construct(
         private readonly ChannelScope $scope,
         private readonly CmsPages $pages,
+        private readonly ?CheckedDeletes $checkedDeletes = null,
     ) {
     }
 
@@ -66,7 +69,11 @@ class CmsGuardSubscriber implements EventSubscriberInterface
         $commands = $event->getCommands();
         $inserted = $this->inserted($commands);
 
+        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
         foreach ($commands as $command) {
+            if ($skipDeletes && $command instanceof DeleteCommand) {
+                continue;
+            }
             $reason = $this->deny($command, $ids, $inserted);
             if ($reason !== null) {
                 $event->getExceptions()->add(ChannelScopeException::writeDenied($command->getEntityName(), $reason));

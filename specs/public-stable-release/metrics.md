@@ -18,6 +18,7 @@ Written during the flow. Read by /retro and /evolve.
 | T3 | 1 | no | minor (limitedContext takes entity list; landing pages in CmsOwnershipTest) | no |
 | T8 | 0 (no reviewer planned) | no | minor (testing.md from T3 evidence; dockware phpunit note) | no |
 | T4 | 2 | no | yes (done-when "read section unchanged in result" not met: new seed data exposed 11 read leaks, for T6) | no |
+| T6 | 2 | no (owner decision pending on WriteRule delete contract) | yes (extra refund guard; 8 further gaps from derived coverage; DeleteGuardSubscriber) | yes (edited T4's seed.php and leak-check-writes.php; accepted by reviewer) |
 
 ## Outcome
 - Acceptance criteria met first time:

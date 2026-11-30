@@ -159,6 +159,34 @@ class DbalScopeLookup implements ScopeLookup
         )));
     }
 
+    public function customerOrderChannels(string $customerId): array
+    {
+        return array_values(array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT LOWER(HEX(o.sales_channel_id)) FROM order_customer oc
+             INNER JOIN `order` o ON o.id = oc.order_id AND o.version_id = oc.order_version_id
+             WHERE oc.customer_id = :id',
+            ['id' => $customerId],
+        )));
+    }
+
+    public function mediaOrderChannels(string $mediaId): array
+    {
+        // one indexed lookup per link (the foreign keys' indexes), not a scan of all documents
+        return array_values(array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT LOWER(HEX(o.sales_channel_id)) FROM document d
+                INNER JOIN `order` o ON o.id = d.order_id AND o.version_id = d.order_version_id
+                WHERE d.document_media_file_id = :id
+             UNION SELECT LOWER(HEX(o.sales_channel_id)) FROM document d
+                INNER JOIN `order` o ON o.id = d.order_id AND o.version_id = d.order_version_id
+                WHERE d.document_a11y_media_file_id = :id
+             UNION SELECT LOWER(HEX(o.sales_channel_id)) FROM document_file f
+                INNER JOIN document d ON d.id = f.document_id
+                INNER JOIN `order` o ON o.id = d.order_id AND o.version_id = d.order_version_id
+                WHERE f.media_id = :id',
+            ['id' => $mediaId],
+        )));
+    }
+
     public function landingPageChannels(string $landingPageId, string $versionId): ?array
     {
         $exists = $this->connection->fetchOne('SELECT 1 FROM landing_page WHERE id = :id AND version_id = :v', ['id' => $landingPageId, 'v' => $versionId]);
