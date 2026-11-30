@@ -20,7 +20,7 @@ APP_ENV=test phpunit --testsuite integration
 | category belongs to a channel's tree | category below own navigation entry: found, rename saves | below the other channel's entry: not found, rename refused | `CategoryOwnershipTest::testCategoryBelowTheOwnEntryIsFoundAndSaves`, `…OtherChannelsEntryIsHiddenAndRefused`, mirror test for user B |
 | shared category (core promise "shared is read-only") | category below an entry (footer) of both channels: found | rename refused | `testCategoryBelowAnEntryOfBothChannelsIsFoundButReadOnly` |
 | layout used in a channel | layout used by an own category: found, saves | layout used only by the other channel's category: not found, refused | `CmsOwnershipTest::testLayoutUsedByAnOwnCategoryIsFoundAndSaves`, `testLayoutUsedOnlyInTheOtherChannelIsHiddenAndRefused` |
-| layout used through a landing page (extra) | layout of own landing page: found | layout of the other channel's landing page: not found, refused | `testLayoutOfALandingPageFollowsTheLandingPagesChannel` |
+| layout used through a landing page (extra) | layout of own landing page: found, saves | layout of the other channel's landing page: not found, refused | `testLayoutOfALandingPageFollowsTheLandingPagesChannel` |
 | landing page in a channel | own landing page: found, saves | other channel's: not found, refused | `testOwnLandingPageIsFoundAndSaves`, `testLandingPageOfTheOtherChannelIsHiddenAndRefused` |
 | new layout belongs to its creator's channels | user A creates a layout: owner row = exactly A's channel; found and saved by A | user B (other channel): not found, refused | `testNewLayoutBelongsToItsCreatorsChannels` |
 | promotion assigned to a channel | own promotion: found, saves | other channel's: not found, refused | `PromotionOwnershipTest::testPromotionOfTheOwnChannelIsFoundAndSaves`, `…OtherChannelIsHiddenAndRefused` |
@@ -50,7 +50,7 @@ Row counts of **every** base table of the shop database (252 tables, exact `COUN
 The first run showed three kinds of rows Shopware writes by itself because of the fixtures; the base class now removes them after each class:
 
 - `log_entry`: one `system_activity` `user:create` entry per created user (removed by the created record's id in `context.entityId`);
-- `messenger_messages`: a full `category.indexer` and `product.indexer` iteration message per new sales channel (core `CategoryTreeMovedSubscriber` reacts to entry category changes); only messages with a higher id than before the class and with exactly that body are removed;
+- `messenger_messages`: a full `category.indexer` and `product.indexer` iteration message per new sales channel (core `CategoryTreeMovedSubscriber` reacts to entry category changes); `createSalesChannel()` records the ids of exactly these messages queued between the highest id before and after its write, and only those ids are removed (follow-up after review; before, every such message queued during the class was removed, whoever queued it);
 - `invalidation_tags` (only with `APP_ENV=prod`, delayed cache invalidation): tags ending in a created record's id (`category-route-<channel>`, `cms-page-<id>`, …).
 
 Rollback of a wrapping transaction was not used: tracked deletes keep the tests independent of the guards' own transactions and of indexers writing outside the DAL; the row counts show nothing remains.
@@ -65,9 +65,24 @@ Rollback of a wrapping transaction was not used: tracked deletes keep the tests 
 | B4 | `DbalPromotionSource::channels()`: `WHERE promotion_id = :id` → `… AND 1 = 0` | 1 failure: `testPromotionOfTheOwnChannelIsFoundAndSaves` (update refused) |
 | B5 | `DbalPromotionSource::channels()` existence check: `id = :id` → `id <> :id` | no failure: an equivalent change while the shop has more than one promotion (the query still returns a row); recorded, not a gap |
 | B6 | `DbalCmsUsageSource::pages()` owner table: `cms_page_version_id = :v` → `<> :v` | 1 failure: `testNewLayoutBelongsToItsCreatorsChannels` (A can't find its new layout) |
+| B7 | `DbalScopeLookup::landingPageChannels()`: `landing_page_id = :id` → `<> :id` | 2 failures: `testOwnLandingPageIsFoundAndSaves` (update not saved), `testLandingPageOfTheOtherChannelIsHiddenAndRefused` (no `WRITE_DENIED`) |
+| B8 | `DbalCategoryTreeSource::entryPoints()`: `FROM sales_channel` → `FROM sales_channel WHERE 1 = 0` | 4 failures: `CategoryOwnershipTest` own, shared and mirror tests (category not found), `CmsOwnershipTest::testLayoutUsedByAnOwnCategoryIsFoundAndSaves` (layout not found) |
+
+B7 and B8 were run in the follow-up container (see below); the row counts were still identical after them (failed tests clean up too).
 
 Observation on B1: the category read filter doesn't use `paths()` for categories below an entry (it filters by `path` containing the entry), so only the write side failed; the read side of the category decision is proven by the refused case and by B1 failing the CMS read.
 
 ## Gaps found
 
 None. Every refused case is refused with `MN_CHANNEL_SCOPE__WRITE_DENIED` and the record stays unchanged; every hidden record is not found.
+
+## Follow-up after review (2026-11-30)
+
+Changes: targeted cleanup of the reindex messages (see Cleanup); `testLayoutOfALandingPageFollowsTheLandingPagesChannel` also asserts the own landing page's layout saves; break runs B7 and B8 added. Fresh throwaway `dockware/shopware:6.7.16.0` container, only this plugin active, removed afterwards:
+
+| Run | Result |
+|---|---|
+| `APP_ENV=test`, 1st | OK (13 tests, 75 assertions) |
+| `APP_ENV=test`, 2nd | OK (13 tests, 75 assertions) |
+| Row counts of all 252 base tables before / after both runs and the break runs | identical (`messenger_messages` back to its starting count) |
+| PHPStan level 8 on `tests/Integration` | No errors |

@@ -54,8 +54,13 @@ abstract class IntegrationTestCase extends TestCase
      */
     private static array $created = [];
 
-    /** Highest messenger_messages id before the class (see cleanUp()). */
-    private static int $lastMessage = 0;
+    /**
+     * Ids of the reindex messages Shopware queued for the sales channels of
+     * createSalesChannel() (see removeSideEffects()).
+     *
+     * @var list<int>
+     */
+    private static array $indexerMessages = [];
 
     /**
      * Creates the data of the test class (system context). Everything created
@@ -66,7 +71,7 @@ abstract class IntegrationTestCase extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$created = [];
-        self::$lastMessage = (int) static::connection()->fetchOne('SELECT COALESCE(MAX(id), 0) FROM messenger_messages');
+        self::$indexerMessages = [];
         try {
             static::createFixtures();
         } catch (\Throwable $e) {
@@ -183,7 +188,8 @@ abstract class IntegrationTestCase extends TestCase
         $countryId = $first('SELECT LOWER(HEX(id)) FROM country WHERE active = 1 ORDER BY position, id LIMIT 1');
         $customerGroupId = $first('SELECT LOWER(HEX(id)) FROM customer_group ORDER BY created_at, id LIMIT 1');
 
-        return static::create('sales_channel', [
+        $lastMessage = self::lastMessage();
+        $id = static::create('sales_channel', [
             'typeId' => Defaults::SALES_CHANNEL_TYPE_API,
             'name' => $name,
             'accessKey' => AccessKeyHelper::generateAccessKey('sales-channel'),
@@ -202,6 +208,24 @@ abstract class IntegrationTestCase extends TestCase
             'paymentMethods' => [['id' => $paymentMethodId]],
             'shippingMethods' => [['id' => $shippingMethodId]],
         ]);
+        // core CategoryTreeMovedSubscriber queues a full category and product reindex for new entry categories
+        $messages = static::connection()->fetchFirstColumn(
+            'SELECT id FROM messenger_messages WHERE id > :from AND id <= :to AND (body LIKE :category OR body LIKE :product)',
+            [
+                'from' => $lastMessage,
+                'to' => self::lastMessage(),
+                'category' => '%"indexer":"category.indexer","offset":null%',
+                'product' => '%"indexer":"product.indexer","offset":null%',
+            ],
+        );
+        array_push(self::$indexerMessages, ...array_map('intval', $messages));
+
+        return $id;
+    }
+
+    private static function lastMessage(): int
+    {
+        return (int) static::connection()->fetchOne('SELECT COALESCE(MAX(id), 0) FROM messenger_messages');
     }
 
     /**
@@ -361,7 +385,8 @@ abstract class IntegrationTestCase extends TestCase
      * entries of the created records (user:create), the delayed cache
      * invalidations naming them, and the full category and product reindex it
      * queues for every new sales channel entry category
-     * (CategoryTreeMovedSubscriber; only messages queued during the class).
+     * (CategoryTreeMovedSubscriber; only the messages queued by
+     * createSalesChannel(), recorded by id).
      *
      * @param list<string> $ids
      */
@@ -377,13 +402,13 @@ abstract class IntegrationTestCase extends TestCase
         foreach ($ids as $id) {
             $connection->executeStatement('DELETE FROM invalidation_tags WHERE tag LIKE :tag', ['tag' => '%-' . $id]);
         }
-        $connection->executeStatement(
-            'DELETE FROM messenger_messages WHERE id > :last AND (body LIKE :category OR body LIKE :product)',
-            [
-                'last' => self::$lastMessage,
-                'category' => '%"indexer":"category.indexer","offset":null%',
-                'product' => '%"indexer":"product.indexer","offset":null%',
-            ],
-        );
+        if (self::$indexerMessages !== []) {
+            $connection->executeStatement(
+                'DELETE FROM messenger_messages WHERE id IN (:ids)',
+                ['ids' => self::$indexerMessages],
+                ['ids' => \Doctrine\DBAL\ArrayParameterType::INTEGER],
+            );
+            self::$indexerMessages = [];
+        }
     }
 }

@@ -77,6 +77,7 @@ class CmsOwnershipTest extends IntegrationTestCase
         $context = static::limitedContext([self::$channelA], self::ENTITIES);
 
         static::assertTrue(static::find('cms_page', self::$ownLandingPageLayout, $context));
+        static::assertUpdateSaves('cms_page', self::$ownLandingPageLayout, 'name', 'Scope IT own landing page layout renamed', $context);
         static::assertFalse(static::find('cms_page', self::$foreignLandingPageLayout, $context));
         static::assertUpdateRefused('cms_page', self::$foreignLandingPageLayout, 'name', $context);
     }
