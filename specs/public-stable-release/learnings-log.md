@@ -11,3 +11,6 @@ Raw log written during /build. Reviewed by /retro. Not read by other features.
 | 2026-11-30 | T5 | implementer surprise | Integration job is red by design until T3 (tests/Integration) and T4 (SCOPE_* seed vars, SCOPE_TARGETS) land; first full run is T9 or public CI. |
 | 2026-11-30 | T7 | implementer surprise | PHPStan config analyses tests/, so parallel tasks' in-progress files fail PHPStan in the shared tree. php:8.2-cli composer install needs --ignore-platform-req="ext-*". |
 | 2026-11-30 | T7 | plan deviation | New binding promise added as doc-only: "who counts as limited (ADR-0002) only changes in a major version" (compatibility.md, ADR-0009). Owner informed. |
+| 2026-11-30 | T2 | reviewer [LEARNING] | Commands the owner runs must be tested in the owner's shell (zsh on macOS): `"$t:composer.json"` is read as a zsh modifier (`:c`); write `${t}`. Extends MnMultiDelivery's publish-step shell-variable review item. |
+| 2026-11-30 | T2 | review round 1 | CHANGES_REQUESTED: zsh-breaking variable in RELEASING §5 step 7; evidence/tooling.md promised a final run that wasn't there. |
+| 2026-11-30 | T2 | review round 2 | APPROVED after zsh fix, evidence and json-based tag-versions. |

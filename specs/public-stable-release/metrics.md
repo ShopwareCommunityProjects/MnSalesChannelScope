@@ -14,6 +14,7 @@ Written during the flow. Read by /retro and /evolve.
 | T1 | 0 (no reviewer planned) | no | no | no |
 | T5 | 0 (no reviewer planned) | no | yes (minor: extra CI guard steps; Node 24 downloaded) | no |
 | T7 | 0 (no reviewer planned) | no | yes (one added promise, doc-only) | no |
+| T2 | 2 | no | yes (added verifier checks ids, tag-versions) | no |
 
 ## Outcome
 - Acceptance criteria met first time:
