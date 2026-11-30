@@ -11,6 +11,7 @@ Written during the flow. Read by /retro and /evolve.
 ## Build
 | Task | Review rounds | Escalated | Plan deviation | Owned-file violation |
 |---|---|---|---|---|
+| T1 | 0 (no reviewer planned) | no | no | no |
 
 ## Outcome
 - Acceptance criteria met first time:

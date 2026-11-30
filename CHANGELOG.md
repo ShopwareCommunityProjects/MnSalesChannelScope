@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+- Placeholder: entries follow before the release.
+
 ## 0.12.2
 
 Security fixes.

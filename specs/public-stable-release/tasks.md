@@ -13,7 +13,7 @@ Owner answers needed before start (architecture.md, Open questions): 1 (T2); 2 (
 
 | ID | Title | Depends on | Requirements | Status |
 |---|---|---|---|---|
-| T1 | Foundation: identity, package metadata 1.0.0, export rules, integration suite, changelog stub | owner OQ 6, 9 | R2, R6, R8, R11 | todo |
+| T1 | Foundation: identity, package metadata 1.0.0, export rules, integration suite, changelog stub | owner OQ 6, 9 | R2, R6, R8, R11 | done |
 | T2 | Release tooling: term list, scanner, rewrite verifier, RELEASING.md | owner OQ 1, 7, 11 | R1, R2, R3, R4, R10, R15 | todo |
 | T3 | Integration-test base and ownership tests against a real shop | T1, owner OQ 2 | R6 | todo |
 | T4 | Leak check covers writes: seed and write section | owner OQ 2 | R5 | todo |
