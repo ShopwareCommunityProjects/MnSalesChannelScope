@@ -1,93 +1,242 @@
 name: Tests
 
+# Supported: Shopware 6.7.14 and newer 6.7 releases. CI runs on 6.7.14.0 and the newest released 6.7,
+# resolved on every run by the `versions` job from Packagist (job names show it); trunk as an early
+# warning (integration only, allowed to fail).
+# A release is tagged `1.0.0` style (no `v`; RELEASING.md) only when this workflow is green for that
+# commit; the tag run additionally checks the tag against composer.json and CHANGELOG.md.
+
 on:
     push:
         branches: [main]
-        tags: ['v*']
+        tags: ['[0-9]+.[0-9]+.[0-9]+']
     pull_request:
 
+permissions:
+    contents: read
+
+# Third-party actions are pinned to a commit (release tag in the comment), never to a branch.
+# Still floating: setup-extension's nested calls (shopware/setup-shopware@main,
+# shopware/github-actions/shopware-version@main) are pinned by shopware/github-actions itself, not here.
+# The skip check's --min-tests floors: 132 unit tests (1.0.0 before the release gate); integration
+# floor 5 (one test per ownership decision at least); raise both to the final suite counts.
+
 jobs:
+    versions:
+        name: Shopware versions (minimum 6.7.14.0, newest 6.7 from Packagist)
+        runs-on: ubuntu-latest
+        outputs:
+            lowest: ${{ steps.resolve.outputs.lowest }}
+            newest: ${{ steps.resolve.outputs.newest }}
+            static: ${{ steps.resolve.outputs.static }}
+            integration: ${{ steps.resolve.outputs.integration }}
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+              with:
+                  persist-credentials: false
+
+            # Fails (no fallback) when Packagist can't be read or has no stable 6.7 release.
+            - name: Resolve the Shopware versions
+              id: resolve
+              run: python3 -I tests/ci/resolve-shopware-versions.py --github-output "$GITHUB_OUTPUT"
+
     static:
-        name: PHPStan and unit tests (${{ matrix.dependencies }} Shopware 6.7, PHP ${{ matrix.php }})
+        name: PHPStan and unit tests (Shopware ${{ matrix.shopware }}, ${{ matrix.dependencies }} dependencies, PHP ${{ matrix.php }})
+        needs: versions
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
             matrix:
-                include:
-                    - { php: '8.2', dependencies: lowest }
-                    - { php: '8.3', dependencies: highest }
-                    - { php: '8.4', dependencies: highest }
+                include: ${{ fromJSON(needs.versions.outputs.static) }}
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+              with:
+                  persist-credentials: false
 
-            - uses: shivammathur/setup-php@v2
+            - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
               with:
                   php-version: ${{ matrix.php }}
                   extensions: intl, pdo_mysql, zip, gd
                   coverage: none
+                  # assertions on, as in development (the default php.ini of the runner may turn them off)
+                  ini-values: zend.assertions=1
 
             - name: Install Shopware and the dev tools (${{ matrix.dependencies }} versions)
               run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
 
-            - name: Shopware version under test
-              run: composer show shopware/core | grep -E '^versions'
+            # lowest: 6.7.14.*; highest: exactly the newest 6.7 the versions job resolved
+            - name: Installed Shopware is ${{ matrix.shopware }}
+              env:
+                  DEPENDENCIES: ${{ matrix.dependencies }}
+                  EXPECTED: ${{ matrix.shopware }}
+              run: |
+                  installed="$(php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getVersion("shopware/core");')"
+                  echo "shopware/core ${installed}"
+                  if [ "$DEPENDENCIES" = lowest ]; then
+                      case "$installed" in 6.7.14.*) ;; *) echo "::error::expected shopware/core 6.7.14.*, got ${installed}"; exit 1 ;; esac
+                  elif [ "$installed" != "${EXPECTED#v}" ]; then
+                      echo "::error::expected shopware/core ${EXPECTED#v}, got ${installed}"
+                      exit 1
+                  fi
 
             - name: PHPStan
               run: composer phpstan -- --no-progress
 
             - name: Unit tests
-              run: composer test
+              run: composer test -- --display-skipped --log-junit "$RUNNER_TEMP/junit-unit.xml"
+
+            # Allowed: the review-summary test of SwagCommercial (Commercial isn't installed in CI; checked
+            # by hand before a release, RELEASING.md). Anything else skipped fails the job.
+            - name: No unexpected skips
+              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 132 --allow 'Mn\SalesChannelScope\Tests\Unit\Subscriber\WriteGuardSubscriberTest::testReviewSummariesOfOtherChannelsCanNotChange'
+
+    # The committed administration build (a Composer install needs no Node): its sources must not
+    # change without a recorded rebuild (tests/ci/check-builds.php).
+    builds:
+        name: Administration build matches its sources
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+              with:
+                  persist-credentials: false
+
+            - name: Source hash and build output
+              run: php tests/ci/check-builds.php
 
     integration:
-        name: Integration (Shopware ${{ matrix.shopware }})
+        name: Integration and leak check (Shopware ${{ matrix.shopware }}${{ matrix.trunk && ', allowed to fail' || '' }})
+        needs: versions
         runs-on: ubuntu-latest
-        continue-on-error: ${{ matrix.shopware == 'trunk' }}
+        continue-on-error: ${{ matrix.trunk }}
         strategy:
             fail-fast: false
             matrix:
-                # lowest version composer.json promises, latest release, next minor (early warning)
-                shopware: ['v6.7.14.0', 'v6.7.16.0', 'trunk']
+                # 6.7.14.0, the newest 6.7 and trunk (next minor, early warning); see the versions job
+                include: ${{ fromJSON(needs.versions.outputs.integration) }}
+        env:
+            APP_ENV: test
         steps:
-            - uses: shopware/github-actions/setup-extension@main
+            - uses: shopware/github-actions/setup-extension@8e9ec5370ce16b4b30c712155982f7fcf2139f44 # main, 2026-11-19 (the repository has no tags)
               with:
                   extensionName: MnSalesChannelScope
                   shopwareVersion: ${{ matrix.shopware }}
                   install: true
+                  env: test
                   # older releases may have known vulnerabilities; fine for a throwaway test shop
                   allow-insecure-versions: true
+
+            - name: Installed Shopware is ${{ matrix.shopware }}
+              if: ${{ !matrix.trunk }}
+              env:
+                  EXPECTED: ${{ matrix.shopware }}
+              run: |
+                  version="$(bin/console --version)"
+                  echo "$version"
+                  case "$version" in "Shopware ${EXPECTED#v} "*) ;; *) echo "::error::expected Shopware ${EXPECTED#v}"; exit 1 ;; esac
+
+            - name: Only this plugin is active
+              run: |
+                  bin/console plugin:list
+                  active="$(bin/console plugin:list --json | jq -r '[.[] | select(.active) | .name] | join(" ")')"
+                  [ "$active" = MnSalesChannelScope ] || { echo "::error::expected only MnSalesChannelScope active, got: ${active}"; exit 1; }
 
             - name: Administration internals the plugin overrides still exist
               run: php custom/plugins/MnSalesChannelScope/tests/ci/check-admin-overrides.php src/Administration/Resources/app/administration/src
 
-            - name: Test data (a limited user, records of another sales channel)
-              run: |
-                  php custom/plugins/MnSalesChannelScope/tests/ci/seed.php "$PWD" >> "$GITHUB_ENV"
-                  for preset in orders products categories marketing cms settings; do bin/console mn:channel-scope:preset "$preset" scope-ci; done
+            # Prints SCOPE_USER, SCOPE_PASSWORD, SCOPE_ADMIN_USER, SCOPE_ADMIN_PASSWORD, SCOPE_FOREIGN_CHANNEL,
+            # SCOPE_FOREIGN_ORDER, SCOPE_FOREIGN_CUSTOMER, SCOPE_FOREIGN_PRODUCT and SCOPE_TARGETS straight into
+            # $GITHUB_ENV (never into the log); fails when a fixture can't be created.
+            - name: Test data (limited user, administrator, foreign, shared and own records)
+              run: php custom/plugins/MnSalesChannelScope/tests/ci/seed.php "$PWD" >> "$GITHUB_ENV"
 
+            # A missing variable would let the leak check skip a section; the passwords are masked in
+            # case a later step prints them.
+            - name: Every seed variable is set
+              run: |
+                  for name in SCOPE_PASSWORD SCOPE_ADMIN_PASSWORD; do
+                      if [ -n "${!name:-}" ]; then echo "::add-mask::${!name}"; fi
+                  done
+                  missing=""
+                  for name in SCOPE_USER SCOPE_PASSWORD SCOPE_ADMIN_USER SCOPE_ADMIN_PASSWORD SCOPE_FOREIGN_CHANNEL SCOPE_FOREIGN_ORDER SCOPE_FOREIGN_CUSTOMER SCOPE_FOREIGN_PRODUCT SCOPE_TARGETS; do
+                      [ -n "${!name:-}" ] || missing="${missing} ${name}"
+                  done
+                  [ -z "$missing" ] || { echo "::error::seed did not set:${missing}"; exit 1; }
+                  [ -s "$SCOPE_TARGETS" ] || { echo "::error::target manifest missing or empty"; exit 1; }
+
+            - name: Presets for the limited role
+              run: for preset in orders products categories marketing cms settings; do bin/console mn:channel-scope:preset "$preset" scope-ci || exit 1; done
+
+            - name: Integration tests
+              working-directory: custom/plugins/MnSalesChannelScope
+              run: ../../../vendor/bin/phpunit --testsuite integration --display-skipped --display-incomplete --log-junit "$RUNNER_TEMP/junit-integration.xml"
+
+            # No skip allowed: a skip means a missing fixture. Every ownership test class must have run.
+            - name: No unexpected skips
+              run: |
+                  php custom/plugins/MnSalesChannelScope/tests/ci/check-skips.php "$RUNNER_TEMP/junit-integration.xml" --min-tests 5
+                  for class in CategoryOwnershipTest CmsOwnershipTest PromotionOwnershipTest; do
+                      grep -qF "Ownership\\${class}" "$RUNNER_TEMP/junit-integration.xml" || { echo "::error::${class} did not run"; exit 1; }
+                  done
+
+            - name: Keep the JUnit report
+              if: ${{ always() }}
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: junit-integration-${{ matrix.shopware }}
+                  path: ${{ runner.temp }}/junit-integration.xml
+                  retention-days: 7
+                  if-no-files-found: ignore
+
+            # Reads (entity sweep, endpoints, records by id, settings) and writes (create, change, delete,
+            # move, cross-channel assignments, guarded endpoints; coverage rule) as the limited user.
             - name: Leak check
               run: |
-                  php -S 127.0.0.1:8000 -t public public/index.php > /tmp/server.log 2>&1 &
-                  for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000/api/_info/version && break; sleep 1; done
+                  php -S 127.0.0.1:8000 -t public public/index.php > "$RUNNER_TEMP/server.log" 2>&1 &
+                  for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000/api/_info/version && break; sleep 1; done
                   SCOPE_SHOP_URL=http://127.0.0.1:8000 php custom/plugins/MnSalesChannelScope/tests/acceptance/leak-check.php
 
     js:
-        name: Administration (node)
+        name: Administration (Node 24)
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
               with:
-                  node-version: '20'
+                  persist-credentials: false
 
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: '24'
+
+            # glob form: a directory argument fails on Node 22 and newer
             - name: Unit tests
-              run: node --experimental-detect-module --test tests/js/
+              run: node --test tests/js/*.test.mjs
 
     presets:
         name: Preset files
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+              with:
+                  persist-credentials: false
 
             - name: Every preset is valid JSON
               run: for f in src/Resources/config/presets/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
+
+    # Tag runs only: the tag must equal composer.json's version and CHANGELOG.md must have its section.
+    tag-check:
+        name: Tag matches composer.json and CHANGELOG.md
+        if: ${{ github.ref_type == 'tag' }}
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+              with:
+                  persist-credentials: false
+
+            - name: Tag, version and changelog agree
+              env:
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  version="$(jq -r '.version' composer.json)"
+                  echo "tag ${TAG}, composer.json version ${version}"
+                  [ "$TAG" = "$version" ] || { echo "::error::tag ${TAG} differs from composer.json version ${version}"; exit 1; }
+                  grep -qxF "## ${version}" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## ${version}' section"; exit 1; }

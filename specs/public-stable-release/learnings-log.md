@@ -7,3 +7,7 @@ Raw log written during /build. Reviewed by /retro. Not read by other features.
 | 2026-11-30 | T1 | implementer surprise | dockware unpacks shopware.tar.zst at start: wait for vendor/shopware/core (~1 min) before running anything. |
 | 2026-11-30 | T1 | implementer surprise | macOS tar copies AppleDouble ._* files; PHPUnit warns (failOnWarning). Use COPYFILE_DISABLE=1 tar --no-xattrs. |
 | 2026-11-30 | T1 | implementer surprise | phpunit.xml.dist integration suite fails ("directory not found") until tests/Integration exists (T3); T5 must not run it before. |
+| 2026-11-30 | T5 | implementer surprise | No Node on host; dockware ships Node 22; Node 24 had to be downloaded (checksum verified) into php:8.2-cli. Newest 6.7 is 6.7.16.2, not the 6.7.16.0 dockware pins. actionlint uses -no-color. |
+| 2026-11-30 | T5 | implementer surprise | Integration job is red by design until T3 (tests/Integration) and T4 (SCOPE_* seed vars, SCOPE_TARGETS) land; first full run is T9 or public CI. |
+| 2026-11-30 | T7 | implementer surprise | PHPStan config analyses tests/, so parallel tasks' in-progress files fail PHPStan in the shared tree. php:8.2-cli composer install needs --ignore-platform-req="ext-*". |
+| 2026-11-30 | T7 | plan deviation | New binding promise added as doc-only: "who counts as limited (ADR-0002) only changes in a major version" (compatibility.md, ADR-0009). Owner informed. |

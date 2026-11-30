@@ -12,6 +12,7 @@ Written during the flow. Read by /retro and /evolve.
 | Task | Review rounds | Escalated | Plan deviation | Owned-file violation |
 |---|---|---|---|---|
 | T1 | 0 (no reviewer planned) | no | no | no |
+| T5 | 0 (no reviewer planned) | no | yes (minor: extra CI guard steps; Node 24 downloaded) | no |
 
 ## Outcome
 - Acceptance criteria met first time:

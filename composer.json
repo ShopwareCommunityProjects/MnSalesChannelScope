@@ -53,7 +53,8 @@
     },
     "scripts": {
         "test": "phpunit --testsuite unit",
-        "test:js": "node --experimental-detect-module --test tests/js/",
+        "test:integration": "phpunit --testsuite integration",
+        "test:js": "node --test tests/js/*.test.mjs",
         "phpstan": "phpstan analyse --memory-limit=2G"
     }
 }

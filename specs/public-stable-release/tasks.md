@@ -17,7 +17,7 @@ Owner answers needed before start (architecture.md, Open questions): 1 (T2); 2 (
 | T2 | Release tooling: term list, scanner, rewrite verifier, RELEASING.md | owner OQ 1, 7, 11 | R1, R2, R3, R4, R10, R15 | todo |
 | T3 | Integration-test base and ownership tests against a real shop | T1, owner OQ 2 | R6 | todo |
 | T4 | Leak check covers writes: seed and write section | owner OQ 2 | R5 | todo |
-| T5 | CI for the public repository | T1, owner OQ 2, 12 | R8, R10 | todo |
+| T5 | CI for the public repository | T1, owner OQ 2, 12 | R8, R10 | done |
 | T6 | Fix gaps found by R5/R6, uninstall cleanup | T3, T4, T7, owner OQ 3 (checkpoint OQ 5) | R5, R6, R12 | todo |
 | T7 | Public API review and the 1.0.0 promise | T1 (checkpoint OQ 4) | R9, R14 | todo |
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING, testing.md | T1, T7, owner OQ 3, 9 | R7, R11, R12, R13, R14 | todo |
