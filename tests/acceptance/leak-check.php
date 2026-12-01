@@ -72,7 +72,11 @@ $report = static function (bool $ok, string $line) use (&$leaks): void {
 };
 
 // 1. Entity sweep
-[, $schema] = call($url, 'GET', '/api/_info/entity-schema.json', $token);
+[$schemaStatus, $schema] = call($url, 'GET', '/api/_info/entity-schema.json', $token);
+// Without the schema every section would check nothing and could still look green
+if ($schemaStatus !== 200 || !is_array($schema) || !isset($schema['product']['properties'], $schema['order']['properties'])) {
+    fail(sprintf('entity schema unavailable for the limited user: HTTP %d %s', $schemaStatus, substr((string) json_encode($schema), 0, 400)));
+}
 $checked = $forbidden = $global = $unsearchable = 0;
 echo "Entities\n";
 foreach (array_keys($schema) as $entity) {
