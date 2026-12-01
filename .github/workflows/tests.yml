@@ -140,6 +140,13 @@ jobs:
                   active="$(bin/console plugin:list --json | jq -r '[.[] | select(.active) | .name] | join(" ")')"
                   [ "$active" = MnSalesChannelScope ] || { echo "::error::expected only MnSalesChannelScope active, got: ${active}"; exit 1; }
 
+            # setup-extension installs without the storefront step, so no channel has a theme; the seed
+            # needs the own channel's theme (theme records of the leak check). Compiling isn't needed.
+            - name: Storefront theme assigned to every channel
+              run: |
+                  bin/console theme:refresh
+                  bin/console theme:change --all Storefront --no-compile
+
             - name: Administration internals the plugin overrides still exist
               run: php custom/plugins/MnSalesChannelScope/tests/ci/check-admin-overrides.php src/Administration/Resources/app/administration/src
 
