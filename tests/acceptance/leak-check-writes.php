@@ -93,6 +93,16 @@ function writeSection(string $url, string $token, string $manifest, array $schem
             $line('INCO', sprintf('%s %s: field(s) %s unknown to %s (Shopware would ignore them)', $name, $attempt['label'], implode(', ', $unknown), $attempt['entity']));
             continue;
         }
+        // Fields Shopware itself makes immutable (media.private from 6.7.16.2) refuse everyone, the
+        // administrator too: nothing left for the plugin to prove
+        $immutable = $attempt['kind'] === 'update' ? array_keys(array_filter(
+            array_intersect_key($schema[$attempt['entity']]['properties'] ?? [], $attempt['fields']),
+            static fn (array $field): bool => ($field['flags']['immutable'] ?? false) === true,
+        )) : [];
+        if ($immutable !== []) {
+            $line('note', sprintf('%s %s: field(s) %s immutable in this Shopware version, not attempted', $name, $attempt['label'], implode(', ', $immutable)));
+            continue;
+        }
         if (isset($attempt['lookup'])) {
             // records Shopware's indexer replaces (new ids): found by the administrator right before the attempt
             [$entity, $filter] = $attempt['lookup'];

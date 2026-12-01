@@ -120,7 +120,7 @@ An attempt counts as **refused** only when the response is an HTTP 4xx with the 
 
 The write section lives in `tests/acceptance/leak-check-writes.php` (loaded by the leak check). Each attempt prints one line: `ok` (refused by the plugin, nothing changed), `note` (refused the way the target names, with the reason, nothing changed), `LEAK`, `INCO` (inconclusive) or, for a record type without a target, `MISS`. Attempts that succeed are reported, not undone; run the check only in a throwaway shop.
 
-For 1.0.0, in a fresh Shopware 6.7.16.0 shop with only this plugin and the seed: 94 read paths without a leak, and 627 write attempts on 115 reachable record types, 619 refused by the plugin and 8 refused the way their target names (`note`), no `LEAK`, `INCO` or `MISS`. The numbers change with the seed, the targets and the Shopware version; the summary line of the write section prints them.
+For 1.0.0, in a fresh Shopware 6.7.16.0 shop with only this plugin and the seed: 94 read paths without a leak, and 627 write attempts on 115 reachable record types, 619 refused by the plugin and 8 refused the way their target names (`note`), no `LEAK`, `INCO` or `MISS`. The numbers change with the seed, the targets and the Shopware version; the summary line of the write section prints them. An update of a field Shopware itself marks immutable (from 6.7.16.2: `media.private`) is not attempted and shows as a `note`, since Shopware refuses it for everyone.
 
 ### Exit codes
 
