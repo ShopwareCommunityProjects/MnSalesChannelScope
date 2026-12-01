@@ -184,7 +184,7 @@ Consistency and fragility:
 - Are order versions (`createVersion`) and the Sync API `upsert` / cascade-delete paths exercised anywhere end to end? Who: plugin author; check the CI workflow `.github/workflows/tests.yml` (not read here) and run the leak check with a write probe.
 - Do other plugins installed in a shop register read or write rules, or write entities a limited user could touch? Who: the shop's maintainer; check every installed plugin against `docs/extending.md`.
 - ~~Do the role presets grant the privileges named in the risks (order_tag, shipping_method:update)?~~ Answered 2026-12-01 (1.0.0): the orders preset grants `order_tag` writes, which follow their order since 0.12.2; the marketing preset grants `payment_method:update` and `shipping_method:update` (Shopware's promotion editor role), which the write guard refuses for limited users; no preset grants currency writes, and currencies are refused too.
-- Is the reference checkout's DAL behaviour (events, `CascadeDeleteCommand`, mapping-entity writes via Sync API) identical in the production Shopware 6.7.16.0? Who: whoever can read `vendor/shopware/core` on the server.
+- Is the reference checkout's DAL behaviour (events, `CascadeDeleteCommand`, mapping-entity writes via Sync API) identical in a production shop's Shopware 6.7.16.0? Who: whoever can read that shop's `vendor/shopware/core`.
 
 ## Verified by /onboard (2026-11-17)
 S2 [verified]: as the CI user with all six presets, tagging the foreign order worked via `POST /api/_action/sync` (order_tag upsert, HTTP 200) and `POST /api/order-tag` (HTTP 204); the admin then saw the tag on the foreign order. The `order_tag` gap above is confirmed.
