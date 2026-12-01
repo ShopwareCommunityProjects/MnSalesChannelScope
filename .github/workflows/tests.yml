@@ -196,11 +196,14 @@ jobs:
 
             # Reads (entity sweep, endpoints, records by id, settings) and writes (create, change, delete,
             # move, cross-channel assignments, guarded endpoints; coverage rule) as the limited user.
+            # Own server on 8001 (setup-shopware's server already holds 8000) with APP_ENV=prod: Shopware's
+            # source checkout registers its internal test entities in the test environment, and one of them
+            # breaks /api/_info/entity-schema.json for every user. A shop built from a release has neither.
             - name: Leak check
               run: |
-                  php -S 127.0.0.1:8000 -t public public/index.php > "$RUNNER_TEMP/server.log" 2>&1 &
-                  for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000/api/_info/version && break; sleep 1; done
-                  SCOPE_SHOP_URL=http://127.0.0.1:8000 php custom/plugins/MnSalesChannelScope/tests/acceptance/leak-check.php
+                  APP_ENV=prod php -S 127.0.0.1:8001 -t public public/index.php > "$RUNNER_TEMP/server.log" 2>&1 &
+                  for _ in $(seq 1 90); do curl -s -o /dev/null http://127.0.0.1:8001/api/_info/version && break; sleep 1; done
+                  SCOPE_SHOP_URL=http://127.0.0.1:8001 php custom/plugins/MnSalesChannelScope/tests/acceptance/leak-check.php
 
     js:
         name: Administration (Node 24)
