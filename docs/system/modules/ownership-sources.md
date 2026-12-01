@@ -1,6 +1,8 @@
 # Module: ownership-sources
 _Path: src/Category, src/Cms, src/Promotion, src/Totals, src/Dashboard, src/Subscriber/ChannelTotalsSubscriber.php, src/Migration/Migration1763900000CmsPageSalesChannel.php (wiring: src/Resources/config/services.php)_
 
+**Status at 1.0.0 (2026-12-01).** This module doc is the onboarding snapshot of 0.12.1/0.12.2 (2026-11-17); the release preparation (FEAT-0001) changed: integration tests (`tests/Integration/Ownership`) run `DbalCategoryTreeSource`, `DbalCmsUsageSource` (category and landing page usage, owner table), `DbalPromotionSource` and `DbalScopeLookup::landingPageChannels()` against a real shop, each decision with an allowed and a refused case; layouts used by products or default layout settings, totals and the dashboard query still have no integration test. Uninstall without keeping data drops `mn_cms_page_sales_channel` too.
+
 Marks: [verified] = read in code/docs; [inferred] = conclusion from code, not run. No PHP available locally, nothing was executed. `git log` works (the task environment claimed otherwise; it does).
 
 ## Responsibility
@@ -45,7 +47,7 @@ Consumers (the "used by" side):
 - Ids are lower-case hex strings throughout; the SQL does `LOWER(HEX(..))`, bytes via `Uuid::fromHexToBytes*`. [verified]
 - Only the live version is considered (`Defaults::LIVE_VERSION`) in every query except `DbalPromotionSource` (no version column on promotion tables, not applicable) and the `product.id` joins in totals. [verified]
 - Request-scoped memoisation, cleared by the `kernel.reset` tag: `DbalCategoryTreeSource` (services.php:69-71), `DbalCmsUsageSource` (74-76), `CmsPages` (78-80). `CategoryTrees`, `DbalPromotionSource`, `DbalChannelTotals` have no cache. [verified]
-- Totals queries are copies of Shopware's own (comment at DbalChannelTotals.php:12-16) with an added sales channel condition; the dashboard query is a copy of `OrderAmountService::load()` plus `sales_channel_id IN (:salesChannelIds)` (ScopedOrderAmountService.php:60). Compared against /Users/M.Naczenski/Documents/product-analytics/shopware/src/Administration/Dashboard/OrderAmountService.php (some Shopware checkout, version not checked): the copy matches apart from the added condition. [verified]
+- Totals queries are copies of Shopware's own (comment at DbalChannelTotals.php:12-16) with an added sales channel condition; the dashboard query is a copy of `OrderAmountService::load()` plus `sales_channel_id IN (:salesChannelIds)` (ScopedOrderAmountService.php:60). Compared against `src/Administration/Dashboard/OrderAmountService.php` of a local Shopware checkout (version not checked): the copy matches apart from the added condition. [verified]
 - Rules: category visible = in own trees or ancestor of own entry (read-only); editable = every owner channel is in the user's set; a category in no tree is neither (CategoryTrees.php:10-21, :70-78). CMS editable = not locked, has owners, all owners within the user's set (CmsPages.php:86-95). [verified]
 
 ## Tests
@@ -94,7 +96,7 @@ Dead code / inconsistencies
 - Why is the owner table raw-SQL only rather than a DAL entity (so cascade/association features and `EntityDefinition` checks are skipped)? Not stated in code. 
 - Why are clones' owners recorded after the response (CloneGuardSubscriber.php:84) rather than in the write transaction like CmsGuardSubscriber.php:91?
 - Why are categories shared by two channels read-only for both rather than editable by users holding both channels? (The code's rule is "all owners within the user's set"; reason for strictness is not recorded.)
-- Was the decision not to cache across requests deliberate (correctness) or just not needed yet at POC scale? No performance or scale target is documented.
+- Was the decision not to cache across requests deliberate (correctness) or just not needed yet at the 0.x scale? No performance or scale target is documented.
 - What happens for a limited user with an empty channel list on the dashboard (ScopedOrderAmountService.php:38-60)?
 - Are `entryPointsFor()` and `hasForeignEntriesBelow()` used outside the module? Not confirmed by me.
 - Why does the product usage query require `product_visibility` rows instead of treating products without visibility as unowned by design? Intent unknown.

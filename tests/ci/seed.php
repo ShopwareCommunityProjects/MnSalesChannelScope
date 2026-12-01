@@ -611,6 +611,7 @@ $repository('landing_page')->update([['id' => $landingPages['shared'], ...$third
 $repository('promotion')->update([['id' => $promotions['shared'], ...$third(['name' => 'Scope CI shared promotion'])]], $context);
 $repository('payment_method')->update([['id' => $paymentMethodId, ...$third(['name' => 'Scope CI payment'])]], $context);
 $repository('shipping_method')->update([['id' => $shippingMethodId, ...$third(['name' => 'Scope CI shipping'])]], $context);
+$repository('currency')->update([['id' => Defaults::CURRENCY, ...$third(['name' => 'Scope CI currency', 'shortName' => 'SCI'])]], $context);
 // and of the foreign order's document file (a media record that follows its order)
 $repository('media')->update([['id' => $documentMediaId, 'title' => 'Scope CI foreign document', 'tags' => [['id' => $tagId]], ...$third(['title' => 'Scope CI foreign document'])]], $context);
 $documentThumbnailId = Uuid::randomHex();
@@ -627,6 +628,8 @@ $repository('product_sorting')->update([['id' => $sortingId, ...$third(['label' 
 $repository('rule')->update([['id' => $spareRuleId, 'tags' => [['id' => $tagId]]]], $context);
 $repository('shipping_method')->update([['id' => $shippingMethodId, 'tags' => [['id' => $tagId]]]], $context);
 $themeMediaId = $create('media', ['private' => false]);
+// a country rounding of the default currency (same rounding as the currency: changes no price), to change and delete
+$currencyCountryRoundingId = $create('currency_country_rounding', ['currencyId' => Defaults::CURRENCY, 'countryId' => $spareCountryId, 'itemRounding' => $rounding, 'totalRounding' => $rounding]);
 $foreignChildThemeId = $create('theme', ['name' => 'Scope CI foreign child theme', 'author' => 'Scope CI', 'active' => true]);
 $repository('theme')->update([['id' => $foreignThemeId, 'media' => [['id' => $themeMediaId]], 'dependentThemes' => [['id' => $foreignChildThemeId]], ...$third(['description' => 'Scope CI foreign theme'])]], $context);
 
@@ -673,6 +676,7 @@ $more = [
     'shippingMethodPrice' => $one('SELECT LOWER(HEX(id)) FROM shipping_method_price WHERE shipping_method_id = UNHEX(:id) LIMIT 1', ['id' => $shippingMethodId]),
     'themeMedia' => $themeMediaId,
     'foreignChildTheme' => $foreignChildThemeId,
+    'currencyCountryRounding' => $currencyCountryRoundingId,
 ];
 
 $targets = [

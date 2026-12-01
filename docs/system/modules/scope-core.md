@@ -1,7 +1,9 @@
 # Module: Scope core
-_Path: src/Scope, src/Entity, src/Extension, src/Migration, src/Exception, src/MnSalesChannelScope.php, scope wiring in src/Resources/config/services.php (plugin version 0.12.1, composer.json:5)_
+_Path: src/Scope, src/Entity, src/Extension, src/Migration, src/Exception, src/MnSalesChannelScope.php, scope wiring in src/Resources/config/services.php (plugin version 0.12.1 at the time of writing; 1.0.0 since 2026-12-01)_
 
-Legend: [verified] = seen in code, tests or git; [inferred] = my interpretation. Paths are relative to the plugin root (`<workspace>/MnSalesChannelScope`). Git works here (git log used).
+**Status at 1.0.0 (2026-12-01).** This module doc is the onboarding snapshot of 0.12.1/0.12.2 (2026-11-17); the release preparation (FEAT-0001) changed: uninstall without keeping user data drops both tables (`MnSalesChannelScope::TABLES`), observed in a 6.7.16.0 shop; package `mnaczenski/sales-channel-scope`; every class is marked public API or `@internal` (docs/compatibility.md, ADR-0009); currencies are refused for limited users (`WriteGuardSubscriber::GLOBAL_RECORDS`).
+
+Legend: [verified] = seen in code, tests or git; [inferred] = my interpretation. Paths are relative to the plugin root. Git works here (git log used).
 
 ## Responsibility
 Decides, per admin request, which sales channels the caller is limited to (`ChannelScope`, null = unrestricted) from the channels stored on ACL roles, and holds the built-in read filters per entity (`ScopeRules`) and the rules for `system_config` keys (`ConfigRules`, `SettingsDomains`). It also owns the role-to-channel table, its DAL definition, the `acl_role.mnSalesChannels` association, the shared error codes and the plugin class. [verified: src/Scope/ChannelScope.php:9-17, src/Scope/ScopeRules.php:16-27, src/Entity, src/Extension]
@@ -19,7 +21,7 @@ Every other module (read filter, write guards, route guards, presets, administra
 | `ChannelScopeException` (WRITE_DENIED, SETTINGS_DENIED, ROUTE_DENIED, all HTTP 403) | src/Exception/ChannelScopeException.php:10-42 | Public error codes. [verified] Docs say write refusals surface as HTTP 400 (architecture.md "Write guard"); this class says 403, and writeDenied is probably converted by the write subscriber into a WriteConstraintViolation [inferred, not checked: belongs to the guards module]. |
 | `AclRoleSalesChannelDefinition` (mapping `mn_acl_role_sales_channel`) | src/Entity/AclRoleSalesChannelDefinition.php:17-34, tag at services.php:60-61 | MappingEntityDefinition, composite PK. [verified] |
 | `AclRoleExtension` -> `acl_role.mnSalesChannels` (ManyToMany, ApiAware only for AdminApiSource) | src/Extension/AclRoleExtension.php:21-27, services.php:62 | Used by the role page in the administration. [verified] |
-| Plugin class, uninstall cleanup | src/MnSalesChannelScope.php:11-23 | Drops `mn_acl_role_sales_channel` unless keepUserData. [verified] |
+| Plugin class, uninstall cleanup | src/MnSalesChannelScope.php:11-23 | Drops `mn_acl_role_sales_channel` unless keepUserData [verified, 0.12.1]; since 1.0.0 both tables (`TABLES`). |
 | Service wiring | src/Resources/config/services.php:60-86 (scope part) | ChannelScope tagged `kernel.reset` (:66-68). [verified] |
 
 ### How the scope is resolved per request (security-relevant) [verified in src/Scope/ChannelScope.php:29-50 unless noted]
@@ -67,7 +69,7 @@ Recently active: 0.12.0 (security review, 2026-11-11) and 0.12.1 (2026-11-12). [
 3. Privilege escalation via role administration is only partly guarded here: the role-mapping write is refused for limited users (WriteGuardSubscriber.php:284-286), but I found no guard in src for `acl_role`, `acl_user_role` or `user` writes (grep, no hits). A limited user who holds `acl_role:*`/`acl_user_role:*`/`user:*` privileges could create a role without channels or attach one to themselves and become unlimited. The shipped presets contain `user:read` but I found no `acl_role`/`acl_user_role` grants (src/Resources/config/presets/orders.json:120; grep). So safety rests on presets and on not granting those privileges manually. [verified grep result; exploit path inferred, untested; belongs to guards module]
 4. Per-process cache not invalidated on role change (ChannelScope.php:19,45); relevant for long-running workers/tests, and any code path that changes a user's roles and then reads in the same request. Admin session JWT carries no channel info, so a role change takes effect on the next request. [verified cache; consequence inferred]
 5. `ScopeRules::readFilter` returns null (no filter) for any entity not listed (:140), and for `category` when `CategoryTrees` is null (:121) and for cms parts when `CmsPages` is null (:132). Constructor defaults are null (:31-35) but services.php always injects them. Entities of other plugins/new core entities are open until a rule is added; the leak check sweeps the schema to find these (docs/architecture.md "Limitations"). [verified]
-6. Uninstall leaves `mn_cms_page_sales_channel` behind (src/MnSalesChannelScope.php:21), and uninstall without keepUserData drops the role mapping, making every limited role unrestricted afterwards (inferred: plugin gone, so no filters at all anyway). [verified for drop list]
+6. (0.12.1; fixed in 1.0.0: both tables are dropped) Uninstall leaves `mn_cms_page_sales_channel` behind (src/MnSalesChannelScope.php:21), and uninstall without keepUserData drops the role mapping, making every limited role unrestricted afterwards (inferred: plugin gone, so no filters at all anyway). [verified for drop list]
 7. Migration for the Cms table lives in the Migration folder of this module but the table is used by Cms; `CREATE TABLE IF NOT EXISTS` with FK to `cms_page(id, version_id)` makes future schema changes of either table need care. [inferred]
 8. Docs vs code mismatches:
    - docs/architecture.md (read filter table) lists `product_review_summary` with `salesChannelId IN (...)`; code puts it in CHANNEL_SETTINGS with `OR salesChannelId IS NULL` (ScopeRules.php:81-89,136-139). [verified]
@@ -80,12 +82,12 @@ Recently active: 0.12.0 (security review, 2026-11-11) and 0.12.1 (2026-11-12). [
 11. No `Tags`/services wiring check that `RoleChannelLoader` decorators fail closed; a decorator returning `[]` makes everyone unrestricted (ChannelScope.php:68). [inferred]
 
 ## Open questions
-- Is unrestricted-by-default for integrations / no-role users / deleted roles intended long-term, or only for the proof of concept? Who: product owner / plugin author.
+- ~~Is unrestricted-by-default intended long-term?~~ Answered 2026-11-30: kept and documented for 1.0.0 (ADR-0002, ADR-0008).
 - Should deleting the last mapped sales channel of a role make the role unrestricted (current cascade behaviour), or should it lock the role? Who: plugin author.
 - Why is the cache not tied to role-change events, and is the Admin API ever used in a long-running worker (Swoole/RoadRunner)? Who: plugin author.
 - Are `acl_role`/`acl_user_role`/`user` writes meant to be refused for limited users (escalation), or is that left to not granting the privileges? Who: plugin author / product owner.
 - How does the admin Store API proxy / admin order creation resolve scope (source of the context)? Who: plugin author (check against Shopware 6.7 `_proxy/store-api`).
-- Why does `mn_cms_page_sales_channel` live in this module's migrations and why is it not dropped on uninstall? Who: plugin author.
+- Why does `mn_cms_page_sales_channel` live in this module's migrations? Who: plugin author. (Not dropped on uninstall: fixed in 1.0.0.)
 - Is write failure HTTP 400 (docs) or 403 (exception class) the intended contract? Who: plugin author.
 
 ## Verified by /onboard (2026-11-17)

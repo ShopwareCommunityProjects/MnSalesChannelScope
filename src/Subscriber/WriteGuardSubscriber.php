@@ -54,9 +54,10 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  *   only for their channels;
  * - themes and their translations, media and child themes: only those used
  *   by their channels only;
- * - rules: only new ones (with their conditions and tags); payment and
- *   shipping methods (with their prices and tags), product sortings (with
- *   their translations) and Commercial's dynamic access rules not at all.
+ * - rules: only new ones (with their conditions and tags); currencies (with
+ *   their translations and country roundings), payment and shipping methods
+ *   (with their prices and tags), product sortings (with their translations)
+ *   and Commercial's dynamic access rules not at all.
  *
  * It runs before Shopware's own write listeners (PRIORITY), so its refusal
  * comes first; Shopware's listeners and the tagged write rules still run
@@ -103,8 +104,14 @@ class WriteGuardSubscriber implements EventSubscriberInterface
     /** Runs before Shopware's write listeners (default priority 0). */
     public const PRIORITY = 1000;
 
-    /** Records that apply to all sales channels, which Shopware's promotion editor role can change. */
+    /**
+     * Records that apply to all sales channels: limited users can't create,
+     * change or delete them, whatever privileges their roles hold.
+     */
     public const GLOBAL_RECORDS = [
+        'currency',
+        'currency_translation',
+        'currency_country_rounding',
         'payment_method',
         'payment_method_translation',
         'shipping_method',
@@ -146,8 +153,7 @@ class WriteGuardSubscriber implements EventSubscriberInterface
 
     public function onPreWrite(PreWriteValidationEvent $event): void
     {
-        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
-        foreach ($this->refusals($event->getCommands(), $event->getContext(), $skipDeletes) as $refusal) {
+        foreach ($this->refusals($event->getCommands(), $event->getContext()) as $refusal) {
             $event->getExceptions()->add($refusal);
         }
     }
@@ -157,7 +163,7 @@ class WriteGuardSubscriber implements EventSubscriberInterface
      *
      * @return list<ChannelScopeException>
      */
-    private function refusals(array $commands, Context $context, bool $skipDeletes): array
+    private function refusals(array $commands, Context $context): array
     {
         $ids = $this->scope->salesChannelIds($context);
         if ($ids === null) {
@@ -184,7 +190,7 @@ class WriteGuardSubscriber implements EventSubscriberInterface
 
         $refusals = [];
         foreach ($commands as $command) {
-            if ($skipDeletes && $command instanceof DeleteCommand) {
+            if ($this->checkedDeletes?->isAllowed($command) === true) {
                 continue;
             }
             $reason = $this->denyGlobal($command, $newRules)
@@ -201,9 +207,9 @@ class WriteGuardSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Rules, payment and shipping methods apply to all sales channels. Limited
-     * users may create rules (with their conditions), for example for the
-     * conditions of a promotion, but not change existing ones.
+     * Rules, currencies, payment and shipping methods apply to all sales
+     * channels. Limited users may create rules (with their conditions), for
+     * example for the conditions of a promotion, but not change existing ones.
      *
      * @param array<string, true> $newRules
      */

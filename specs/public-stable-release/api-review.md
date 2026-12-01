@@ -26,7 +26,7 @@ Verdicts (as in the sibling plugins' reviews): **keep** (no change), **clarify**
 - **Widen (doc and docblock only):**
   - `ChannelScope::isRestricted()` (a one-line wrapper of `salesChannelIds() !== null`, used by the guards; cheap to keep).
   - The constructors of `SalesChannelColumnRule`, `PresetDirectory`, `SettingsDomains` (extensions build them in their service configuration; argument order and names, since PHP config uses positional and XML/PHP named arguments) and `WriteScope` (tests of a `WriteRule` build one), with the rule "new arguments only optional and trailing".
-  - HTTP status `403` of every `ChannelScopeException` and its three factory methods.
+  - HTTP status of a `ChannelScopeException` and its three factory methods: `403` for refused requests; a refusal inside a write (entity or Sync API) is reported in Shopware's write error, HTTP `400` (corrected in T9: refused entity writes always answered 400).
   - Route names and response fields of the three routes, including the `/presets` fields and its `acl_role:read` requirement (the administration service relies on them).
   - The built-in preset names (`orders`, `products`, `categories`, `marketing`, `cms`, `settings`) and the console command `mn:channel-scope:preset <preset> <role>` (README and CI use them); what the presets grant stays outside the promise.
 - **Clarify:** binding promise (replaces "semver from 1.0, 0.x may break", ADR-0007 → ADR-0009); deprecation rule; "guards may become stricter in any version" kept and spelled out (part C, question 6); who counts as limited only changes in a major version; no new methods on public interfaces in minor versions; support period (R14), 0.x unsupported, best effort; package name `mnaczenski/sales-channel-scope`; supported range and CI wording per the convention; the administration answers as unrestricted when its requests fail (UI only); `extending.md`'s refusal advice (use `routeDenied` for endpoints, not `writeDenied`).
@@ -71,7 +71,7 @@ None proposed. Considered and **not** proposed (each would change code or observ
 | `Scope\SettingsDomains` | extending.md | keep + narrow | Constructor and its three lists promised; `shopware()` narrowed (see *Result*). |
 | `Scope\ChannelScope::salesChannelIds()` | extending.md (plain SQL) | keep + narrow + widen | Q2: only this method was named; the class has a public constructor, `isRestricted()` and `reset()`. Constructor and `reset()` internal; `isRestricted()` widened. Semantics of `null` (who is unrestricted) stated; changing who counts as limited is a major change (ADR-0002, ADR-0009). |
 | `Scope\RoleChannelLoader` | extending.md (decorate) | keep + clarify | Had no class docblock; now has one with the marker and the interface rule. Return shape: role id => list of hex ids, empty list = unrestricted role; no roles = unrestricted (`ChannelScope`). Results are cached per user and request (`kernel.reset`). |
-| `Exception\ChannelScopeException` and its codes | extending.md, every guard | keep + widen | Codes and constants were promised; factory methods and HTTP `403` now too; messages and parameters not. Had no class docblock. |
+| `Exception\ChannelScopeException` and its codes | extending.md, every guard | keep + widen | Codes and constants were promised; factory methods and the HTTP status (403 for refused requests, 400 inside Shopware's write error for refused entity writes) now too; messages and parameters not. Had no class docblock. |
 
 ### Service tags
 

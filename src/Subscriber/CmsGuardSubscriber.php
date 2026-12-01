@@ -12,7 +12,6 @@ use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PostWriteValid
 use Shopware\Core\Framework\DataAbstractionLayer\Write\Validation\PreWriteValidationEvent;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Mn\SalesChannelScope\Write\CheckedDeletes;
-use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\DeleteCommand;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
@@ -69,9 +68,8 @@ class CmsGuardSubscriber implements EventSubscriberInterface
         $commands = $event->getCommands();
         $inserted = $this->inserted($commands);
 
-        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
         foreach ($commands as $command) {
-            if ($skipDeletes && $command instanceof DeleteCommand) {
+            if ($this->checkedDeletes?->isAllowed($command) === true) {
                 continue;
             }
             $reason = $this->deny($command, $ids, $inserted);

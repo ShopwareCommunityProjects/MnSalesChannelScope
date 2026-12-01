@@ -27,7 +27,7 @@ The data layer can filter records, though: Shopware's own `MediaVisibilityRestri
 | Sales channels and their settings | their channels, per-channel settings | the same; settings for all channels stay with administrators |
 | Dashboard | turnover of their channels | – |
 
-Totals Shopware stores across channels (a customer's order count, a product's rating) are shown for the user's channels. Details per entity: [docs/architecture.md](docs/architecture.md).
+Records that apply to every channel are read-only for limited users: currencies, payment and shipping methods, product sortings and existing rules (new rules, for example for promotion conditions, can be created). Totals Shopware stores across channels (a customer's order count, a product's rating) are shown for the user's channels. Details per entity: [docs/architecture.md](docs/architecture.md).
 
 **Unrestricted by default:** a user is only limited when **every** one of their roles has sales channels. Administrators, users with at least one role without sales channels, integrations (API keys), the storefront and the CLI are never limited. Nothing changes in an existing shop until a role gets sales channels.
 
@@ -162,14 +162,15 @@ The full list, with the effect and a possible fix for each, is in [docs/architec
 - **Filtering and sorting** by customer or product totals still use Shopware's totals across all channels.
 - **Some screens** offer actions the server refuses (category tree menus, product bulk edit, layout list actions); the change is refused with `MN_CHANNEL_SCOPE__WRITE_DENIED`.
 - **Rules** created by a limited user can't be changed afterwards.
+- **State transitions of other entities:** the generic state transition route checks orders, deliveries, payments, captures and refunds; state machines of entities the plugin doesn't limit (Commercial's, other plugins') pass.
 - **Role management:** a limited user who is given privileges to create roles and assign them (no preset does) can lift their own limit.
 - **Deleting a sales channel** removes it from roles; a role left without channels is no longer limited. Adjust such roles before deleting a channel.
 - **Not tested end to end:** mail sending and previews, document generation and Import/Export (when a role is granted them) go through Shopware's data layer, but the leak check doesn't probe them.
 
 Test coverage and verification:
 
-- **Not covered by automated tests:** the administration components (the read-only hints, disabled fields, pre-selected channels and hidden settings pages; the override check only makes sure the Shopware internals they build on still exist), the preset command `mn:channel-scope:preset` and the script `bin/expand-preset.js`. The rules and guards are covered by unit tests, the ownership of categories, layouts, landing pages and promotions by integration tests against a real shop, and what a limited user can read and write by the leak check (see [docs/testing.md](docs/testing.md)).
-- **SwagCommercial is checked by hand, not in CI:** its features aren't limited; before each release, the unit tests (including the review-summary test that needs Commercial) and the leak check run in a shop with SwagCommercial installed. Last checked: not yet for 1.0.0.<!-- T9 (Open question 10): replace with "Last checked for 1.0.0: Shopware <version> with SwagCommercial <version>" or keep the fallback wording. -->
+- **Not covered by automated tests:** the administration components (the read-only hints, disabled fields, pre-selected channels and hidden settings pages; the override check only makes sure the Shopware internals they build on still exist), the preset command `mn:channel-scope:preset` and the script `bin/expand-preset.js`. The rules and guards are covered by unit tests, the ownership of categories, layouts, landing pages and promotions by integration tests against a real shop (layouts used through products or the default layout settings only by unit tests and the leak check), and what a limited user can read and write by the leak check (see [docs/testing.md](docs/testing.md)).
+- **SwagCommercial is checked by hand, not in CI:** its features aren't limited; before each release, the unit tests (including the review-summary test that needs Commercial) and the leak check run in a shop with SwagCommercial installed. Last checked for 1.0.0: Shopware 6.7.16.0 with SwagCommercial 7.16.0. The unit tests (including the review-summary test) and the integration tests pass. The leak check refuses every write attempt, but exits with failures: Commercial's record types (B2B components, quotes, returns, subscriptions, bundles, warehouses, custom prices, SSO, delayed flow actions, Advanced Search settings, review translations) have no write attempts and aren't limited; a limited user can read another channel's Advanced Search configurations and fields; review summaries and their translations are limited by the plugin, but only a unit test covers them, the leak check doesn't.
 - **Verified on the supported versions only:** CI tests Shopware 6.7.14.0 and the newest released 6.7 at the time of the run. The 6.7 releases in between are within the supported range but aren't tested one by one; Shopware 6.6 and 6.8 aren't supported.
 
 ## Support and versions

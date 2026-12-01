@@ -52,7 +52,7 @@ class DeleteGuardSubscriberTest extends TestCase
         $this->dispatcher = new EventDispatcher();
         $this->dispatcher->addSubscriber(new DeleteGuardSubscriber(Ids::scope(), $this->checked, [
             new WriteGuardSubscriber(Ids::scope(), $lookup, null, null, $this->checked),
-            new WriteRuleSubscriber(Ids::scope(), [$rule], $this->checked),
+            new WriteRuleSubscriber(Ids::scope(), [$rule]),
         ]));
         $this->dispatcher->addListener(EntityDeleteEvent::class, function (): void {
             ++$this->shopware;
@@ -62,13 +62,15 @@ class DeleteGuardSubscriberTest extends TestCase
     public function testDeletesRefusedByAnyGuardStopBeforeShopwaresDeleteListeners(): void
     {
         foreach (['customer' => self::CUSTOMER_EN, 'acme_record' => Uuid::randomHex()] as $entity => $id) {
+            $event = $this->event($entity, $id);
             try {
-                $this->dispatcher->dispatch($this->event($entity, $id));
+                $this->dispatcher->dispatch($event);
                 static::fail($entity . ': the delete was not refused');
             } catch (WriteException $exception) {
                 static::assertCount(1, $exception->getExceptions(), $entity);
                 static::assertInstanceOf(ChannelScopeException::class, $exception->getExceptions()[0]);
             }
+            static::assertFalse($this->checked->isAllowed($event->getCommands()[0]), $entity . ': a refused delete is not marked');
         }
         static::assertSame(0, $this->shopware);
     }
@@ -79,8 +81,25 @@ class DeleteGuardSubscriberTest extends TestCase
         $this->dispatcher->dispatch($event);
 
         static::assertSame(1, $this->shopware);
-        static::assertTrue($this->checked->areAllowed($event->getWriteContext()));
-        static::assertFalse($this->checked->areAllowed(WriteContext::createFromContext(Ids::context())), 'only this write');
+        static::assertTrue($this->checked->isAllowed($event->getCommands()[0]));
+        $other = $this->event('customer', self::CUSTOMER_DE, writeContext: $event->getWriteContext());
+        static::assertFalse($this->checked->isAllowed($other->getCommands()[0]), 'only the checked command, not another one of the same write context');
+    }
+
+    public function testARetriedWriteIsCheckedAgain(): void
+    {
+        // a RetryableTransaction retry brings the same command objects, possibly marked by the first attempt
+        $event = $this->event('customer', self::CUSTOMER_EN);
+        $this->checked->markAllowed($event->getCommands());
+
+        try {
+            $this->dispatcher->dispatch($event);
+            static::fail('a marked delete was not checked again');
+        } catch (WriteException $exception) {
+            static::assertInstanceOf(ChannelScopeException::class, $exception->getExceptions()[0]);
+        }
+        static::assertFalse($this->checked->isAllowed($event->getCommands()[0]));
+        static::assertSame(0, $this->shopware);
     }
 
     public function testUnrestrictedUsersAreNotChecked(): void
@@ -89,16 +108,16 @@ class DeleteGuardSubscriberTest extends TestCase
         $this->dispatcher->dispatch($event);
 
         static::assertSame(1, $this->shopware);
-        static::assertFalse($this->checked->areAllowed($event->getWriteContext()));
+        static::assertFalse($this->checked->isAllowed($event->getCommands()[0]));
     }
 
-    private function event(string $entity, string $id, ?Context $context = null): EntityDeleteEvent
+    private function event(string $entity, string $id, ?Context $context = null, ?WriteContext $writeContext = null): EntityDeleteEvent
     {
         $command = $this->createMock(DeleteCommand::class);
         $command->method('getEntityName')->willReturn($entity);
         $command->method('getPrimaryKey')->willReturn(['id' => Uuid::fromHexToBytes($id)]);
         $command->method('getPayload')->willReturn([]);
 
-        return EntityDeleteEvent::create(WriteContext::createFromContext($context ?? Ids::context()), [$command]);
+        return EntityDeleteEvent::create($writeContext ?? WriteContext::createFromContext($context ?? Ids::context()), [$command]);
     }
 }

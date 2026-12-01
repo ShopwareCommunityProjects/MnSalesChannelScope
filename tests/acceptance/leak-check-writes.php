@@ -50,7 +50,6 @@ const NOT_WRITTEN = [
 /** Named in src/ but not limited by the plugin (every operation): installation-wide records the scan finds as SQL parameters, joins or an extension target. */
 const NAMED_NOT_LIMITED = [
     'acl_role' => 'role management, extended by AclRoleExtension; the limited role has no write privilege for it (role self-escalation is a documented limitation, ADR-0008)',
-    'currency' => 'installation-wide; named only in a SQL join of ScopedOrderAmountService',
     'state_machine' => 'installation-wide; named only as a SQL parameter of ScopedOrderAmountService',
     'version' => 'installation-wide; named only as SQL parameters (version ids) of the Dbal* lookups',
 ];
@@ -726,6 +725,9 @@ function writeAttempts(array $t): array
         ...$translation('payment_method_translation', 'rename a payment method', ['paymentMethodId' => $ref['paymentMethod'], 'languageId' => $language, 'name' => 'Changed'], search('payment_method', [$ref['paymentMethod']], ['translations' => []])),
         $update('shipping_method', 'change a shipping method', 'shipping_method', $ref['shippingMethod'], ['position' => 99]),
         ...$translation('shipping_method_translation', 'rename a shipping method', ['shippingMethodId' => $ref['shippingMethod'], 'languageId' => $language, 'name' => 'Changed'], search('shipping_method', [$ref['shippingMethod']], ['translations' => []])),
+        $update('currency', 'change a currency', 'currency', $ref['currency'], ['position' => 99]),
+        ...$translation('currency_translation', 'rename a currency', ['currencyId' => $ref['currency'], 'languageId' => $language, 'name' => 'Changed', 'shortName' => 'CHG'], search('currency', [$ref['currency']], ['translations' => []])),
+        $update('currency_country_rounding', 'change a currency\'s country rounding', 'currency_country_rounding', $more['currencyCountryRounding'], ['itemRounding' => ['decimals' => 3, 'interval' => 0.01, 'roundForNet' => true]]),
 
         // Endpoints that write around the data layer
         $endpoint('order', 'create', 'clone the foreign order', ['POST', "/api/_action/clone/order/{$order['order']}", null], total('order')),
@@ -757,6 +759,10 @@ function writeAttempts(array $t): array
         $delete('payment_method', 'delete a payment method', 'payment_method', $ref['sparePaymentMethod']),
         $create('shipping_method', 'create a shipping method', 'shipping_method', ['name' => 'Scope CI new', 'technicalName' => 'scope_ci_new_shipping', 'deliveryTimeId' => $ref['deliveryTime']]),
         $delete('shipping_method', 'delete a shipping method', 'shipping_method', $ref['spareShippingMethod']),
+        $create('currency', 'create a currency', 'currency', ['isoCode' => 'XSC', 'factor' => 1.0, 'symbol' => 'XSC', 'shortName' => 'XSC', 'name' => 'Scope CI new', 'itemRounding' => ['decimals' => 2, 'interval' => 0.01, 'roundForNet' => true], 'totalRounding' => ['decimals' => 2, 'interval' => 0.01, 'roundForNet' => true]]),
+        $delete('currency', 'delete a currency', 'currency', $ref['spareCurrency']),
+        $create('currency_country_rounding', 'add a country rounding to a currency', 'currency_country_rounding', ['currencyId' => $ref['currency'], 'countryId' => $ref['country'], 'itemRounding' => ['decimals' => 2, 'interval' => 0.01, 'roundForNet' => true], 'totalRounding' => ['decimals' => 2, 'interval' => 0.01, 'roundForNet' => true]]),
+        $delete('currency_country_rounding', 'delete a currency\'s country rounding', 'currency_country_rounding', $more['currencyCountryRounding']),
         $update('product_configurator_setting', 'change the foreign configurator setting', 'product_configurator_setting', $more['productConfiguratorSetting'], ['position' => 5]),
         $delete('product_configurator_setting', 'delete the foreign configurator setting', 'product_configurator_setting', $more['productConfiguratorSetting']),
         $update('product_download', 'change the foreign product download', 'product_download', $more['productDownload'], ['position' => 5]),

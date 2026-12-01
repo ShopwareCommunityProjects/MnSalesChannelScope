@@ -94,7 +94,7 @@ return static function (ContainerConfigurator $configurator): void {
     $services->alias(ChannelColumnLookup::class, DbalChannelColumnLookup::class);
     $services->set(CheckedDeletes::class);
     $services->set(WriteRuleSubscriber::class)
-        ->args([service(ChannelScope::class), tagged_iterator(Tags::WRITE_RULE), service(CheckedDeletes::class)])
+        ->args([service(ChannelScope::class), tagged_iterator(Tags::WRITE_RULE)])
         ->tag('kernel.event_subscriber');
 
     // Newsletter recipients belong to the sales channel they subscribed in.

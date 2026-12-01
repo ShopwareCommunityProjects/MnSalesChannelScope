@@ -19,9 +19,14 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * Every built-in write guard (WriteGuardSubscriber, CmsGuardSubscriber,
  * PromotionGuardSubscriber and the tagged write rules through
  * WriteRuleSubscriber) checks the delete commands here; a refusal aborts the
- * write with the usual write error. Allowed deletes are marked
- * (CheckedDeletes), so the guards don't check them again in
- * PreWriteValidationEvent.
+ * write with the usual write error. Allowed delete commands are marked one by
+ * one (CheckedDeletes), so the built-in guards don't check these commands
+ * again in PreWriteValidationEvent; any other command of the write still is.
+ *
+ * Tagged write rules are called twice for a delete: here, with a WriteScope
+ * holding only the write's delete commands, and again in
+ * PreWriteValidationEvent with the whole write (WriteRuleSubscriber ignores
+ * the marks). A refusal in either call refuses the write.
  *
  * @internal
  */
@@ -51,6 +56,9 @@ class DeleteGuardSubscriber implements EventSubscriberInterface
             return;
         }
 
+        // a retried write (RetryableTransaction) brings the same commands: check them all again
+        $this->checked->forget($event->getCommands());
+
         // the delete commands alone, in a write context of their own: its exceptions are the guards' answer
         $check = new PreWriteValidationEvent(WriteContext::createFromContext($event->getContext()), array_values($event->getCommands()));
         foreach ($this->guards as $guard) {
@@ -59,7 +67,7 @@ class DeleteGuardSubscriber implements EventSubscriberInterface
 
         $refusals = $check->getExceptions()->getExceptions();
         if ($refusals === []) {
-            $this->checked->markAllowed($event->getWriteContext());
+            $this->checked->markAllowed($event->getCommands());
 
             return;
         }

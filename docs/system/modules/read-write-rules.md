@@ -1,7 +1,9 @@
 # Module: read-write-rules (Read & write rules)
 _Path: src/Rule/, src/Write/, src/Subscriber/ReadFilterSubscriber.php, src/Subscriber/WriteGuardSubscriber.php, src/Subscriber/WriteRuleSubscriber.php, wiring in src/Resources/config/services.php_
 
-Marks: [verified] = seen in code, tests or git of this repo; [inferred] = deduced, not confirmed. Paths are relative to the plugin root `<workspace>/MnSalesChannelScope`. "Reference checkout" = a local Shopware core clone (HEAD 26cf0d12380, 2026-07-20); its version is not the Shopware version of the production shop, so statements taken from it are [inferred] for production.
+Marks: [verified] = seen in code, tests or git of this repo; [inferred] = deduced, not confirmed. Paths are relative to the plugin root. "Reference checkout" = a Shopware core clone (HEAD 26cf0d12380, 2026-07-20) used for comparison; its version is not the Shopware 6.7.16.0 the plugin was verified on, so statements taken from it are [inferred] for that version.
+
+**Status at 1.0.0 (2026-12-01).** This module doc is the onboarding snapshot of 0.12.1/0.12.2 (2026-11-17); the release preparation (FEAT-0001) changed: new rules for files of order documents (`OrderDocumentMediaRule`: media, translations, tags, thumbnails), cross-selling parts (`CROSS_SELLING_CHILDREN`), number ranges and document settings per channel (`CHANNEL_SETTINGS`), customer group registrations (`CHANNEL_MAPPINGS`), referral tracking (`SalesChannelColumnRule` + `ParentChannelRule`), newsletter recipient tags, category tree and dynamic product group index rows (`PRODUCT_WRITE_CHILDREN`), persona customers of promotions, theme translations, files and child themes (`THEME_CHILDREN`), tags and prices of shipping methods, rule tags, product sorting translations; currencies with translations and country roundings in `GLOBAL_RECORDS`; `WriteGuardSubscriber` runs with priority 1000; deletes are checked earlier by `DeleteGuardSubscriber` (the built-in guards skip the delete commands it marked in `CheckedDeletes`; tagged rules check them again with the whole write); state transitions are guarded by `StateTransitionGuardSubscriber`. `order_tag` and `customer_tag` follow their record since 0.12.2. Line numbers below are those of 0.12.1. Current entity list: `docs/architecture.md`.
 
 ## Responsibility
 
@@ -70,10 +72,10 @@ Read = what a restricted user sees (filter, `ScopeRules.php:111-141` unless note
 | `theme` | WriteGuard :504 (no read rule) | all themes visible | insert refused; update only if used by own channels only |
 | `system_config`, `seo_url`, `seo_url_template`, `sales_channel_domain`, `product_export`, `sales_channel_file` (`CHANNEL_SETTINGS`) | ScopeRules :136, `systemConfig` :150 / WriteGuard :532-553 | own OR NULL channel (config additionally filtered by readable/hidden domains) | stored channel must be own (NULL refused); insert/payload channel must be own; `system_config` key must be editable (`ConfigRules`) |
 | `rule`, `rule_condition` | WriteGuard `denyGlobal` :153 (no read rule) | all | `rule`: insert only; `rule_condition`: insert only for a rule inserted in the same write |
-| `payment_method`, `shipping_method`, their translations, `swag_dynamic_access_*_rule` (`GLOBAL_RECORDS`) | WriteGuard :72,156 | all | refused always |
+| `currency`, `currency_translation`, `currency_country_rounding` (since 1.0.0), `payment_method`, `shipping_method`, their translations, `shipping_method_tag`, `shipping_method_price` (since 1.0.0), `swag_dynamic_access_*_rule` (`GLOBAL_RECORDS`) | WriteGuard :72,156 | all | refused always |
 | `product_sorting` | WriteGuard :528 | all | refused always (insert too) |
 | `acl_role_sales_channel`-mapping (`AclRoleSalesChannelDefinition::ENTITY_NAME`) | WriteGuard :284 | n/a | refused always |
-| everything else (currency, country, language, tax, tag, customer_group, product_manufacturer, property_group, media, mail_template, number_range, flow, `order_tag`, `customer_tag`, `product_cross_selling_assigned_products`, ...) | none | unfiltered (`default => null`, `ScopeRules.php:140`) | unguarded; limited only by the role's ACL privileges |
+| everything else (country, language, tax, tag, customer_group, product_manufacturer, property_group, media other than files of order documents, mail_template, number_range, flow, ...; 0.12.1 also listed `currency`, `order_tag`, `customer_tag` and `product_cross_selling_assigned_products` here, all limited since) | none | unfiltered (`default => null`, `ScopeRules.php:140`) | unguarded; limited only by the role's ACL privileges |
 
 ## Comparison with docs
 
@@ -88,8 +90,8 @@ Compared `docs/architecture.md` ("How each entity belongs...", "Read filter", "W
 | "Themes: sees all; configuration only when used by the user's channels only" | no read rule for `theme`; write `:504` (insert refused) | consistent |
 | "Write guard" table: `WriteRuleSubscriber` covers "order details' details, wishlists, state transitions, newsletter recipients, other plugins' entities" | `services.php:96-115,155-158` | consistent |
 | Doc presents `WriteRule` as the guard extension point, built-ins as "guards" | the largest guard (`WriteGuardSubscriber`, 629 lines) is not a rule and its entity lists are class constants, not extensible | doc does not say this; third-party plugins cannot add entities to it, only add rules |
-| Limitations: "Commercial features, product cross-selling assigned products not checked" | confirmed: no rule for `product_cross_selling_assigned_products` yet `products.json` preset grants create/delete (`grep` of presets) | documented gap |
-| Not in docs: `order_tag` (the orders preset grants `order_tag:create/update/delete`, `src/Resources/config/presets/orders.json`) and `customer_tag` | no read or write rule in `src` | undocumented gap, see Risks |
+| Limitations: "Commercial features, product cross-selling assigned products not checked" | confirmed in 0.12.1: no rule for `product_cross_selling_assigned_products` yet `products.json` preset grants create/delete (`grep` of presets) | documented gap; fixed in 1.0.0 (follows the cross-selling's product) |
+| Not in docs: `order_tag` (the orders preset grants `order_tag:create/update/delete`, `src/Resources/config/presets/orders.json`) and `customer_tag` | no read or write rule in `src` (0.12.1) | undocumented gap, see Risks; fixed in 0.12.2 (both follow their record) |
 | `docs/extending.md:154-156` "changeable only when it belongs to the user's channels only" | `SalesChannelColumnRule` is single-channel; the "all channels" convention is implemented only in `WriteGuardSubscriber` (`owns()` :577) and `WriteScope::ownsAll` (unused by built-in rules) | consistent as convention |
 
 ## Dependencies
@@ -101,7 +103,7 @@ Compared `docs/architecture.md` ("How each entity belongs...", "Read filter", "W
   - Commercial entities by name only (review summaries, `swag_dynamic_access_*`), no class dependency [verified: string names].
 - Used by:
   - `Subscriber\CloneGuardSubscriber`, `ImitateCustomerGuardSubscriber`, `StateHistoryGuardSubscriber`, `ThemeGuardSubscriber` take `ScopeLookup` (`services.php:138,142,156,165`); `StateHistoryGuardSubscriber` implements `WriteRule` [verified].
-  - `ChannelColumnLookup` and `Tags::*_RULE` are the public API for other plugins (`docs/extending.md:20-29`); in this repo only `services.php` registers rules [verified: `grep` for `ReadRule|WriteRule|SalesChannelColumnRule` in `src`]. Whether any other plugin installed next to it registers rules is unknown [inferred: not checked, outside this repo].
+  - `ChannelColumnLookup` and `Tags::*_RULE` are the public API for other plugins (`docs/extending.md`); in this repo only `services.php` registers rules [verified: `grep` for `ReadRule|WriteRule|SalesChannelColumnRule` in `src`]. Whether other plugins installed next to it register rules is unknown [inferred: outside this repo].
   - Tests: `tests/StaticScopeLookup.php` implements `ScopeLookup` [verified].
 - Interactions only (other modules): presets grant the privileges the rules then constrain; `CmsGuardSubscriber` and `PromotionGuardSubscriber` cover cms and promotion writes that this module's read filters (via `ScopeRules`) already cover for reads.
 
@@ -121,7 +123,7 @@ Compared `docs/architecture.md` ("How each entity belongs...", "Read filter", "W
 
 - Rule and guard tests: `tests/Unit/Rule/{SalesChannelColumnRuleTest(5),ParentChannelRuleTest(2),OrderDescendantRuleTest(5),WriteRuleSubscriberTest(3)}.php`, `tests/Unit/Subscriber/ReadFilterSubscriberTest.php` (14 tests), `tests/Unit/Subscriber/WriteGuardSubscriberTest.php` (25 tests, 417 lines), `tests/Unit/Subscriber/CategoryWriteGuardTest.php`. Counts by `grep -c "function test"` [verified].
 - Doubles: `tests/StaticScopeLookup.php`, `tests/Ids.php`, `tests/StaticRoleChannelLoader.php`; no database or kernel [verified: `docs/testing.md`].
-- Run: `composer test` (= `phpunit --testsuite unit`, `composer.json:49`), `composer phpstan`; in a shop `php phpunit.phar --testsuite unit` (`docs/testing.md`). Not run here (no local PHP).
+- Run: `composer test` (= `phpunit --testsuite unit`, `composer.json:49`), `composer phpstan`; in a shop `<shop root>/vendor/bin/phpunit --testsuite unit` (`docs/testing.md`; dockware needs PHPUnit 11.5 installed separately). Not run for this snapshot (no local PHP); run for 1.0.0 in throwaway shops (CLAUDE.md).
 - Integration: `tests/acceptance/leak-check.php` sweeps every entity in the schema as a limited user through the Admin API and probes special endpoints; CI runs it against seed data `tests/ci/seed.php` (`docs/testing.md`) [verified: docs; CI workflow not read].
 - Coverage impression [inferred]: good for orders, customers, products, categories, settings, landing pages; thin for `DbalScopeLookup` / `DbalChannelColumnLookup` (SQL never exercised by unit tests, only via the CI leak check), for write paths of Sync API, upserts and cascade deletes (no test mentions sync, upsert or cascade: `grep -i "sync\|upsert"` in `WriteGuardSubscriberTest.php` found nothing), and for `ReadFilterSubscriber` the association walk (`testToManyAssociationsAreFilteredToo`, `:138`) is the only association test. The leak check detects reads only; it does not test writes.
 
@@ -180,8 +182,8 @@ Consistency and fragility:
 - Why is `WriteGuardSubscriber` not migrated to `WriteRule` services, and is that planned? Who: plugin author.
 - Why do refund positions read through the line item but write through the refund (`OrderDescendantRule.php:31-33` comment explains read only: "wrong storage name")? Who: plugin author.
 - Are order versions (`createVersion`) and the Sync API `upsert` / cascade-delete paths exercised anywhere end to end? Who: plugin author; check the CI workflow `.github/workflows/tests.yml` (not read here) and run the leak check with a write probe.
-- Does any other plugin installed in the same shop register read or write rules or write entities a limited user could touch? Who: the shop's maintainer; check the other installed plugins.
-- Do the role presets used in a shop actually grant the privileges named in the risks (order_tag, shipping_method:update)? Who: the shop's maintainer, via the shop's `acl_role` rows.
+- Do other plugins installed in a shop register read or write rules, or write entities a limited user could touch? Who: the shop's maintainer; check every installed plugin against `docs/extending.md`.
+- ~~Do the role presets grant the privileges named in the risks (order_tag, shipping_method:update)?~~ Answered 2026-12-01 (1.0.0): the orders preset grants `order_tag` writes, which follow their order since 0.12.2; the marketing preset grants `payment_method:update` and `shipping_method:update` (Shopware's promotion editor role), which the write guard refuses for limited users; no preset grants currency writes, and currencies are refused too.
 - Is the reference checkout's DAL behaviour (events, `CascadeDeleteCommand`, mapping-entity writes via Sync API) identical in the production Shopware 6.7.16.0? Who: whoever can read `vendor/shopware/core` on the server.
 
 ## Verified by /onboard (2026-11-17)

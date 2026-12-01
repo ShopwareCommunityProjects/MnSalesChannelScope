@@ -6,7 +6,8 @@ use Shopware\Core\Framework\HttpException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A refusal of the plugin: HTTP 403 with one of the error codes below. Throw
+ * A refusal of the plugin: HTTP 403 with one of the error codes below; inside
+ * a write, Shopware reports it in its write error, which answers HTTP 400. Throw
  * it with the factory methods from your own guards; the message texts and
  * their parameters may change in any version.
  *

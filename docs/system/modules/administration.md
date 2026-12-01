@@ -1,7 +1,7 @@
 # Module: Administration
 _Path: src/Resources/app/administration/src (plus src/Controller/ChannelScopeController.php, src/Resources/config/routes.php, src/Resources/public, tests/ci, tests/js)_
 
-Plugin version 0.12.1 [verified: composer.json:5]. Paths below are relative to the plugin root; `ADM` = `src/Resources/app/administration/src`.
+Plugin version 0.12.1 at the time of writing [verified: composer.json:5]; 1.0.0 since 2026-12-01 (administration unchanged, build checked against its sources by `tests/ci/check-builds.php`). Paths below are relative to the plugin root; `ADM` = `src/Resources/app/administration/src`.
 
 ## Responsibility
 The administration module is the UX layer of the plugin: it shows the role's "Sales channels" field and the "Permission presets" card, marks records shared with other channels as read-only for limited users, hides settings and menu entries they cannot use, and pre-selects their channels for new products and promotions [verified: ADM/extension/sw-users-permissions-role-view-general/*, sw-product-detail/index.js:16-69, sw-promotion-v2-detail/index.js:10-31, sw-admin-menu/index.js:11-49]. It does not enforce anything; the code says the server enforces the rules (write guard, read filter) [verified: ADM/service/channel-scope.js:3-7, ChannelScopeController.php:16-20].
@@ -72,7 +72,7 @@ Git history has 23 commits, 2026-11-10 to 2026-11-13 [verified: git log]. Files 
 - `sw-settings-seo` sets `isLoading = false` as a workaround for a hidden card (index.js:22-24) and `sw-product-detail` uses `setTimeout(..., 0)` for ordering (l.82-87): timing-sensitive [verified].
 - Hidden settings are limited to a hard-coded prefix list, but the settings route check `isAllowedSettingsRoute` is purely client side; direct API calls are the server's job [verified].
 - Dead code: none found; `settingsRoutePrefixes`/`isSettingsRoute` are used within the module and in the public API [verified].
-- The version in the task says POC; no README claim checked.
+- The version in the task said POC; since 1.0.0 the README calls the plugin a foundation to build on, not a project-ready solution.
 
 ## Open questions
 - Why `me` and `cms-page` have no ACL privilege while `presets` requires `acl_role:read`: intent not documented in the files read.

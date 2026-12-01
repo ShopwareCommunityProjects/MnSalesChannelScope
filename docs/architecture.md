@@ -41,23 +41,25 @@ The principle: **with a scope, you only see what is connected to your sales chan
 | Orders | `order.salesChannelId`, exactly one | its channel is the user's | the same, and it can't move to another channel |
 | Order details (line items, deliveries, transactions, addresses, order customer, documents) | through their order | as their order | as their order |
 | Their details (delivery positions, downloads, payment captures, refunds and refund positions, document files) | through the order detail they belong to | as their order | as their order |
-| State transitions (order, delivery and payment status history) | the record they point to, by id only | of the user's orders | new ones for the user's orders; never changed |
+| Files of order documents (their media records, with translations, tags and thumbnails) | through `document_file` or the document's file columns | as their order | as their order; a document can't take another channel's document file |
+| Referral tracking of orders and customers | `salesChannelId` and the tracked order or customer | both are the user's | the same |
+| State transitions (order, delivery and payment status history; the transition routes) | the record they point to, by id only | of the user's orders | transitions only of the user's orders, deliveries, payments, captures and refunds; history entries new ones only, never changed |
 | Customers | `salesChannelId` (registered in), optional `boundSalesChannelId` | registered in, bound to **or ordered in** one of the user's channels | registered in or bound to one of the user's channels |
 | Customer addresses, password recovery links | through their customer | as their customer | as their customer |
 | Wishlists and their products | `salesChannelId` of the wishlist | its channel is the user's | the same |
 | Sales channels | the channel itself | the user's channels | update only; never create or delete |
-| What a sales channel offers (countries, currencies, languages, payment and shipping methods, translations, theme assignment), analytics, product comparison, files | `sales_channel_id`, or the channel that uses it (analytics) | of the user's channels | of the user's channels |
+| What a sales channel offers (countries, currencies, languages, payment and shipping methods, translations, theme assignment, the customer groups that register there), analytics, product comparison, files, number ranges and document settings per channel | `sales_channel_id`, or the channel that uses it (analytics) | of the user's channels (document settings: also those for all channels, read-only) | of the user's channels |
 | Products | `product_visibility`; variants use their parent's | sold in one of the user's channels | sold only in the user's channels; the user's own visibilities can always change |
-| Product details (prices, media, visibilities, configurator, cross-selling, downloads, search keywords, translations) | through their product | as their product | as their product |
+| Product details (prices, media, visibilities, configurator, cross-selling with its assigned products and translations, downloads, search keywords, translations, category tree and dynamic product group entries) | through their product (cross-selling parts through the cross-selling's product) | as their product | as their product; assigned products must be products the user sees |
 | Product reviews, review summaries (Commercial) | `salesChannelId` | its channel is the user's | the same |
 | Categories | none; channels point to entry categories (navigation, footer, service) | in a tree of one of the user's channels, plus the ancestors of their entries | belongs to the user's channels only |
 | Shopping Experiences | none; derived from what uses the layout | used in one of the user's channels, created by them and unused, or locked | used only within the user's channels |
 | Landing pages | `landing_page_sales_channel` | shown in one of the user's channels | shown only in the user's channels |
-| Promotions | `promotion_sales_channel` | assigned to one of the user's channels | assigned only to the user's channels |
-| Newsletter recipients | `salesChannelId` | its channel is the user's | the same |
+| Promotions | `promotion_sales_channel` | assigned to one of the user's channels | assigned only to the user's channels; persona customers must be customers the user sees |
+| Newsletter recipients and their tags | `salesChannelId` | its channel is the user's | the same |
 | Configuration values, SEO URLs and templates, domains | `salesChannelId`, or none for all channels | of the user's channels, and those for all channels | of the user's channels only |
-| Themes | `theme_sales_channel` | all | configuration only when used by the user's channels only |
-| Rules, payment and shipping methods | none; they apply to all channels | all | rules: only new ones; payment and shipping methods: never |
+| Themes, their translations, files and child themes | `theme_sales_channel` | all | only when used by the user's channels only |
+| Rules, currencies, payment and shipping methods, product sortings | none; they apply to all channels | all | rules: only new ones (with their conditions and tags); currencies (with translations and country roundings), payment and shipping methods (with translations, prices and tags), product sortings (with translations): never |
 
 Customers are the subtle case. A customer registered in channel B who also ordered in channel A is visible to the team of channel A, because they handle that customer's orders in A. Only the team of channel B may change the customer, because the account belongs to channel B.
 
@@ -109,17 +111,20 @@ The built-in rules are in `ScopeRules`:
 | `customer` | `salesChannelId IN (…) OR boundSalesChannelId IN (…) OR orderCustomers.order.salesChannelId IN (…)` |
 | `customer_address`, `customer_recovery` | the customer rule through `customer.` |
 | `customer_wishlist`, `customer_wishlist_product` | `salesChannelId IN (…)`, products through `wishlist.` (`SalesChannelColumnRule`, `ParentChannelRule`) |
+| `sales_channel_tracking_order`, `sales_channel_tracking_customer` | `salesChannelId IN (…)` and the order or customer rule through `order.` / `customer.` |
+| `media`, `media_translation`, `media_tag`, `media_thumbnail` of order documents (`OrderDocumentMediaRule`) | media that is a document file: through the document's order; other media unchanged |
 | `product` | `visibilities.salesChannelId IN (…) OR parent.visibilities.salesChannelId IN (…)` |
 | product details | the product rule through `product.` |
+| `product_cross_selling_assigned_products`, `product_cross_selling_translation` | the product rule through `crossSelling.product.` / `productCrossSelling.product.` |
 | `product_review`, `product_review_summary`, `main_category` | `salesChannelId IN (…)` |
 | `category` | entry categories and their ancestors, or `path` contains an entry category (`CategoryTrees`) |
 | `cms_page`, `cms_section`, `cms_block`, `cms_slot` | the visible layouts (`CmsPages`), through `pageId`, `section.pageId`, `block.section.pageId` |
 | `landing_page` | `salesChannels.id IN (…)` |
 | `promotion` and its parts | `salesChannels.salesChannelId IN (…)`, parts through `promotion.` |
-| what a sales channel offers | `salesChannelId IN (…)` |
-| configuration values, SEO URLs and templates, domains, product comparison, files | `salesChannelId IN (…) OR salesChannelId IS NULL`; configuration values also limited to readable domains |
+| what a sales channel offers (incl. `customer_group_registration_sales_channels`) | `salesChannelId IN (…)` |
+| configuration values, SEO URLs and templates, domains, product comparison, files, number ranges and document settings per channel | `salesChannelId IN (…) OR salesChannelId IS NULL`; configuration values also limited to readable domains |
 
-Newsletter recipients use the generic `SalesChannelColumnRule`, the same class other plugins use for their entities.
+Newsletter recipients and referral tracking use the generic `SalesChannelColumnRule`, the same class other plugins use for their entities; newsletter recipient tags and the tracked order or customer use the internal `ParentChannelRule`.
 
 Associations need extra care: Shopware loads to-many associations (a customer's addresses, an order's line items) without a search event of their own. The subscriber walks the criteria's associations and adds the rules to every to-many association, at any depth. Many-to-one and one-to-one associations are joins and can't take a filter; their entity is filtered whenever it is searched directly.
 
@@ -129,14 +134,17 @@ Associations need extra care: Shopware loads to-many associations (a customer's 
 
 | Guard | Covers |
 |---|---|
-| `WriteGuardSubscriber` | orders, customers, sales channels and what they offer, the role mapping, products, reviews, categories, landing pages, configuration values, themes, rules, payment and shipping methods |
+| `WriteGuardSubscriber` | orders, customers, sales channels and what they offer, number ranges and document settings per channel, the role mapping, products with cross-selling parts and index entries, reviews, categories, landing pages, configuration values, themes with their translations, files and child themes, rules, currencies, payment and shipping methods, product sortings, persona customers of promotions |
 | `CmsGuardSubscriber` | layouts, their sections, blocks, slots and translations; layouts assigned to categories, products, landing pages |
 | `PromotionGuardSubscriber` | promotions and everything that belongs to them |
-| `WriteRuleSubscriber` | every tagged write rule: order details' details, wishlists, state transitions, newsletter recipients, other plugins' entities |
+| `WriteRuleSubscriber` | every tagged write rule: order details' details, files of order documents, wishlists, state transition history, newsletter recipients and their tags, referral tracking, other plugins' entities |
+| `DeleteGuardSubscriber` | runs the four guards above on the delete commands of a write before Shopware's own delete listeners (`EntityDeleteEvent`, priority 1000); the tagged write rules check deletes again with the whole write |
+
+The guards run on `PreWriteValidationEvent`; `WriteGuardSubscriber` with priority 1000, before Shopware's own write listeners, so its refusal comes first; every other listener and rule still runs (no propagation is stopped). Deletes are checked earlier: some of Shopware's delete listeners read the records through the user's filtered view and failed with misleading errors, so `DeleteGuardSubscriber` runs every guard on the delete commands before them. In that check a tagged write rule sees a `WriteScope` with the write's delete commands only; the rules check every delete again with the whole write in `PreWriteValidationEvent`. The built-in guards mark the delete commands they allowed one by one (`CheckedDeletes`) and don't check them again; a retried write is checked from scratch.
 
 Records inserted in the same write (an order with its line items, a promotion with its sales channel assignment) are checked against each other, so creating them together works. Stored values are read with plain SQL lookups (`DbalScopeLookup`, `DbalCmsUsageSource`, `DbalPromotionSource`, `DbalChannelColumnLookup`).
 
-A refusal is reported as Shopware's write error (HTTP 400):
+A refusal is reported as Shopware's write error (HTTP 400; route guards answer HTTP 403):
 
 ```json
 { "code": "MN_CHANNEL_SCOPE__WRITE_DENIED", "detail": "Your role may not change this order: the order belongs to another sales channel" }
@@ -157,7 +165,8 @@ Some core endpoints check or change records without the events the read filter a
 | Product stream preview (`POST /api/_admin/product-stream-preview/{salesChannelId}`), sales channel files such as robots.txt (`/api/_action/sales-channel-file/{fileFamily}/{salesChannelId}`, list, detail, preview), Advanced Search preview (Commercial, `GET /api/_action/preview-search/search?salesChannelId=`) | work in a storefront context of the given channel, outside the read filter: products, files and search results of any channel | `ChannelParameterGuardSubscriber`: own channels only |
 | Switch the customer of an admin order cart (`PATCH /api/_proxy/switch-customer`) | loads the customer in the storefront context: the cart showed another channel's customer with their addresses | `ChannelParameterGuardSubscriber`: own channel, and a customer the user can see |
 | State transition history (`/api/search/state-machine-history`) | points to orders, deliveries and transactions by id, without an association a filter could follow; carries the user and an internal comment | `StateHistoryGuardSubscriber`, see [read filter](#read-filter) |
-| Admin search (`POST /api/_admin/search`), order state transitions, Store API proxy, admin order creation | none needed: they read through the repositories | – |
+| State transitions (`/api/_action/order/{id}/state/{transition}`, the transaction and delivery routes, the generic `/api/_action/state-machine/{entity}/{id}/state/{transition}`), processing a refund (`/api/_action/order_transaction_capture_refund/{id}`) | Shopware checks the record and then changes the state in the system scope: another channel's state changed (and a history entry was written) although the answer was "not found"; the refund route reads with plain SQL and calls the payment handler | `StateTransitionGuardSubscriber`: orders, deliveries, transactions, captures and refunds of the user's orders only (`MN_CHANNEL_SCOPE__WRITE_DENIED`, 403); entities the plugin doesn't limit pass the generic route |
+| Admin search (`POST /api/_admin/search`), Store API proxy, admin order creation | none needed: they read through the repositories | – |
 | Import/Export | the presets don't grant it; export jobs run with the user's context, so the read filter applies (not tested end to end) | – |
 | Global search with OpenSearch (`POST /api/_admin/es-search`, `SHOPWARE_ADMIN_ES_ENABLED`) | asks the index for the best matches of all channels and filters them afterwards: a limited user's own matches can be crowded out, and the hit counts include other channels | `AdminSearchGuardSubscriber` refuses limited users (`MN_CHANNEL_SCOPE__ROUTE_DENIED`); their search bar uses the database search (`sw-search-bar`) |
 | List searches through OpenSearch (feature flag `ENABLE_OPENSEARCH_FOR_ADMIN_API`) | none expected: the read filter is added before Shopware chooses the index; filters on fields the index doesn't hold fall back to MySQL (not tested with the flag on) | – |
@@ -178,7 +187,7 @@ Visible: Shopware's locked layouts and layouts with one of the user's channels. 
 
 A promotion belongs to the channels it is assigned to (`promotion_sales_channel`). Shared promotions are read-only; everything that belongs to a promotion (discounts with prices and rules, set groups, individual codes, conditions, persona customers, translations) follows it. A new promotion needs an assignment to one of the user's channels in the same write. Shopware's form for a new promotion has no sales channels, so the administration assigns the user's channels when they save.
 
-Shopware's promotion editor role also allows changing rules, payment and shipping methods (for the rule builder in the promotion conditions). Those apply to all channels: limited users may create new rules with their conditions, but not change existing rules, payment or shipping methods.
+Shopware's promotion editor role also allows changing rules, payment and shipping methods (for the rule builder in the promotion conditions). Those apply to all channels: limited users may create new rules with their conditions, but not change existing rules, payment or shipping methods. Currencies apply to all channels too and are refused the same way, whatever privileges the role holds.
 
 ## Configuration values
 
@@ -229,9 +238,9 @@ The README's [known limitations](../README.md#known-limitations) summarise this 
 | Layout list actions (delete, set as default) on shared layouts | offered; refused on save | hide them in the list |
 | Category tree actions, product bulk edit, variant generator, list inline edit | not marked read-only; refused on save | mark them in the UI |
 | Category child counts | an expand arrow for categories whose children are all hidden | count visible children |
-| Product cross-selling assigned products | not checked | check through their cross-selling |
 | A limited user given role management (`acl_role:create`, `acl_user_role:create`; no preset grants it) | can create a role without sales channels, assign it to themselves and become unrestricted | refuse role and role-assignment writes for limited users |
 | A role whose last sales channel is deleted | becomes unrestricted (the mapping rows go with the channel, and a role without channels means "all channels"). Shopware refuses to delete channels with orders, so this concerns channels without orders, e.g. before go-live | remove or adjust such roles before deleting the channel |
+| The generic state transition route (`/api/_action/state-machine/{entity}/{id}/state/…`) for entities the plugin doesn't limit (Commercial's, other plugins') | passes; only orders, deliveries, payments, captures and refunds are checked | a check per entity, or refuse unknown entities |
 | Records with an id to another record but no association (like state transitions) | not found by the [leak check](testing.md#leak-check)'s sweep; each needs its own guard | review new core entities per release |
 | Settings pages beyond the preset (listing, documents, number ranges, plugin configuration) | only for unrestricted users | open them one by one where they are per channel |
 | Filtering and sorting by customer or product totals | uses Shopware's totals across all channels | a per-channel totals table |
@@ -239,6 +248,7 @@ The README's [known limitations](../README.md#known-limitations) summarise this 
 | Other plain SQL endpoints (statistics, reports) | may show figures of all channels | decorate them one by one |
 | Performance | the customer rule adds joins per customer search | cache or denormalise if needed |
 | Administration components, the preset command `mn:channel-scope:preset`, `bin/expand-preset.js` | not covered by automated tests (the override check only makes sure the Shopware internals the components build on still exist) | component tests |
+| Layouts used through products and through the default layout settings (`core.cms.default_*`) | their SQL in `DbalCmsUsageSource` runs in no integration test (unit tests and the leak check only); categories, landing pages and owners are integration-tested | integration tests for both |
 | SwagCommercial | its features aren't limited; compatibility is checked by hand before a release, not in CI | Commercial in CI |
 | Shopware versions | CI tests 6.7.14.0 and the newest released 6.7; the releases in between aren't tested one by one | |
 
@@ -248,13 +258,15 @@ The README's [known limitations](../README.md#known-limitations) summarise this 
 src/
   Scope/       ChannelScope, RoleChannelLoader (who is limited), ScopeRules (built-in read rules),
                ConfigRules, SettingsDomains (configuration values)
-  Rule/        ReadRule, WriteRule, WriteScope, SalesChannelColumnRule, ParentChannelRule: the extension point;
-               OrderDescendantRule (delivery positions, captures, refunds, …)
-  Subscriber/  read filter, write guards, route guards, totals
+  Rule/        ReadRule, WriteRule, WriteScope, SalesChannelColumnRule, ChannelColumnLookup: the extension point;
+               internal: ParentChannelRule (records that follow a parent), OrderDescendantRule (delivery positions,
+               captures, refunds, …), OrderDocumentMediaRule (files of order documents)
+  Subscriber/  read filter, write guards (WriteGuard, Cms, Promotion, WriteRule; DeleteGuard runs them before
+               Shopware's delete listeners), route guards (incl. StateTransitionGuard), totals
   Category/    CategoryTrees: which categories belong to which channels
   Cms/         CmsPages: which channels a layout belongs to
   Promotion/   PromotionSource: stored promotion facts
-  Write/       ScopeLookup: stored channels of records that change
+  Write/       ScopeLookup: stored channels of records that change; CheckedDeletes: deletes already allowed
   Totals/, Dashboard/                per-channel totals and turnover
   Preset/, Command/                  permission presets
   Controller/                        endpoints for the administration
@@ -263,6 +275,8 @@ src/
   Resources/app/administration/      administration extensions and services
 bin/expand-preset.js                 regenerates a preset's expanded privileges
 tests/Unit/, tests/js/               unit tests (no database needed)
-tests/acceptance/leak-check.php      leak check against a running shop
-tests/ci/                            CI: test data for the leak check, administration override check
+tests/Integration/                   ownership decisions against a real shop
+tests/acceptance/                    leak check against a running shop (reads; writes in leak-check-writes.php)
+tests/ci/                            CI: test data (seed), override, build and skip checks, version resolver
+tests/release/                       release tools (term scanner, rewrite verifier)
 ```

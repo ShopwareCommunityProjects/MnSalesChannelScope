@@ -13,7 +13,6 @@ use Shopware\Core\Framework\Routing\KernelListenerPriorities;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\PlatformRequest;
 use Mn\SalesChannelScope\Write\CheckedDeletes;
-use Shopware\Core\Framework\DataAbstractionLayer\Write\Command\DeleteCommand;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -82,9 +81,8 @@ class PromotionGuardSubscriber implements EventSubscriberInterface
         $commands = $event->getCommands();
         [$promotions, $parents] = $this->inserted($commands);
 
-        $skipDeletes = $this->checkedDeletes?->areAllowed($event->getWriteContext()) ?? false;
         foreach ($commands as $command) {
-            if ($skipDeletes && $command instanceof DeleteCommand) {
+            if ($this->checkedDeletes?->isAllowed($command) === true) {
                 continue;
             }
             $reason = $this->deny($command, $ids, $promotions, $parents);

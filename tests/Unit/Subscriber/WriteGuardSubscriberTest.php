@@ -212,15 +212,16 @@ class WriteGuardSubscriberTest extends TestCase
         $delete = $this->delete($this->definition(CustomerDefinition::class), self::CUSTOMER_EN);
         $update = $this->update($this->definition(CustomerDefinition::class), self::CUSTOMER_EN, ['first_name' => 'x']);
 
-        $event = new PreWriteValidationEvent($write, [$delete, $update]);
+        $event = new PreWriteValidationEvent(WriteContext::createFromContext(Ids::context()), [$delete, $update]);
         $guard->onPreWrite($event);
         static::assertCount(2, $event->getExceptions()->getExceptions(), 'not marked: every command is checked');
 
-        $write = WriteContext::createFromContext(Ids::context());
-        $checked->markAllowed($write);
-        $event = new PreWriteValidationEvent($write, [$delete, $update]);
+        // the early check marks the commands it allowed (updates are never marked)
+        $checked->markAllowed([$delete, $update]);
+        $later = $this->delete($this->definition(CustomerDefinition::class), self::CUSTOMER_EN);
+        $event = new PreWriteValidationEvent($write, [$delete, $update, $later]);
         $guard->onPreWrite($event);
-        static::assertCount(1, $event->getExceptions()->getExceptions(), 'marked: the deletes were checked before, the update still is');
+        static::assertCount(2, $event->getExceptions()->getExceptions(), 'marked: only the checked delete is skipped; the update and another delete in the same write context are checked');
     }
 
     public function testRecordsOfGlobalRecordsFollowThem(): void
@@ -513,6 +514,23 @@ class WriteGuardSubscriberTest extends TestCase
     public function testProductSortingsApplyToAllChannels(): void
     {
         static::assertSame(['product_sorting'], $this->denied([$this->update($this->definition(ProductSortingDefinition::class), Uuid::randomHex(), ['priority' => 1])]));
+    }
+
+    public function testCurrenciesApplyToAllChannels(): void
+    {
+        $records = ['currency' => ['id'], 'currency_translation' => ['currency_id', 'language_id'], 'currency_country_rounding' => ['id']];
+        foreach ($records as $entity => $key) {
+            foreach ([InsertCommand::class, UpdateCommand::class, DeleteCommand::class] as $class) {
+                $command = $this->mocked($class, $entity, array_fill_keys($key, Uuid::randomHex()), ['factor' => 1]);
+                static::assertSame([$entity], $this->denied([$command]), $entity . ' ' . $class);
+                static::assertSame([], $this->denied([$command], Ids::context(Ids::FREE_USER)), $entity . ' ' . $class . ' unrestricted');
+            }
+        }
+
+        // what a channel offers stays the channel's: its own currencies can still be chosen
+        $offer = fn (string $channel) => $this->mocked(InsertCommand::class, 'sales_channel_currency', ['sales_channel_id' => $channel, 'currency_id' => Uuid::randomHex()]);
+        static::assertSame([], $this->denied([$offer(Ids::DE)]));
+        static::assertSame(['sales_channel_currency'], $this->denied([$offer(Ids::EN)]));
     }
 
     public function testUnrestrictedUsersAreNotChecked(): void

@@ -23,7 +23,7 @@ From 1.0.0 on, the public API only changes incompatibly in a major version, depr
 | `Scope\SettingsDomains` (not `shopware()`) | your own per-channel settings |
 | `Scope\ChannelScope::salesChannelIds()`, `::isRestricted()` | the current user's channels in your own services |
 | `Scope\RoleChannelLoader` | where a user's channels come from (decorate it) |
-| `Exception\ChannelScopeException` | refusals (HTTP 403; `MN_CHANNEL_SCOPE__WRITE_DENIED`, `MN_CHANNEL_SCOPE__SETTINGS_DENIED`, `MN_CHANNEL_SCOPE__ROUTE_DENIED`) |
+| `Exception\ChannelScopeException` | refusals (`MN_CHANNEL_SCOPE__WRITE_DENIED`, `MN_CHANNEL_SCOPE__SETTINGS_DENIED`, `MN_CHANNEL_SCOPE__ROUTE_DENIED`; HTTP 403 for refused requests, HTTP 400 inside Shopware's write error for refused entity writes) |
 | `Shopware.Service('mnChannelScope')` | the administration API |
 | `GET /api/_action/mn-channel-scope/me`, `/cms-page/{pageId}`, `/presets` | the same information over the Admin API |
 | `acl_role.mnSalesChannels` | the sales channels of a role |
@@ -154,7 +154,9 @@ $services->set(OrderNoteWriteRule::class)
     ->tag(Tags::WRITE_RULE);
 ```
 
-Check both sides of an update: the stored record (it must be the user's now) and the payload (it must stay the user's). Use `$scope->insertOf($entity, $id)` to accept children of a record inserted in the same write. A refused command fails the whole write with `MN_CHANNEL_SCOPE__WRITE_DENIED` and your reason.
+Check both sides of an update: the stored record (it must be the user's now) and the payload (it must stay the user's). Use `$scope->insertOf($entity, $id)` to accept children of a record inserted in the same write. A refused command fails the whole write with `MN_CHANNEL_SCOPE__WRITE_DENIED` and your reason (Shopware's write error, HTTP 400).
+
+Your rule is called twice for a delete: first before Shopware's own delete listeners run (`DeleteGuardSubscriber`, priority 1000 on `EntityDeleteEvent`), with a `WriteScope` that holds only the write's delete commands (`insertOf()` finds nothing there, `commands()` lists the deletes only), then again with the whole write. A refusal in either call refuses the write: stricter, never looser. Keep `deny()` free of side effects, since it may run twice for one command.
 
 ### Rules for shared records
 
@@ -269,7 +271,7 @@ public function report(Context $context): JsonResponse
 }
 ```
 
-To refuse a request, throw `ChannelScopeException::routeDenied($route, $reason)` for an endpoint a limited user may not use, `writeDenied($entity, $reason)` for a change of a record, or `settingsDenied($reason)` for configuration values; each answers HTTP 403 with its error code. The plugin's own route guards (`SystemConfigGuardSubscriber`, `CloneGuardSubscriber`, `ThemeGuardSubscriber`) are examples (internal classes: read them, don't extend them).
+To refuse a request, throw `ChannelScopeException::routeDenied($route, $reason)` for an endpoint a limited user may not use, `writeDenied($entity, $reason)` for a change of a record, or `settingsDenied($reason)` for configuration values; thrown from a request listener or controller, each answers HTTP 403 with its error code (inside a write, Shopware reports it in its write error, HTTP 400). The plugin's own route guards (`SystemConfigGuardSubscriber`, `CloneGuardSubscriber`, `ThemeGuardSubscriber`) are examples (internal classes: read them, don't extend them).
 
 ## Where the channels come from
 

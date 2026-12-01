@@ -18,8 +18,8 @@ permissions:
 # Third-party actions are pinned to a commit (release tag in the comment), never to a branch.
 # Still floating: setup-extension's nested calls (shopware/setup-shopware@main,
 # shopware/github-actions/shopware-version@main) are pinned by shopware/github-actions itself, not here.
-# The skip check's --min-tests floors: 132 unit tests (1.0.0 before the release gate); integration
-# floor 5 (one test per ownership decision at least); raise both to the final suite counts.
+# The skip check's --min-tests floors are the suite counts of the 1.0.0 release gate: 164 unit tests,
+# 13 integration tests; raise them when tests are added.
 
 jobs:
     versions:
@@ -88,7 +88,7 @@ jobs:
             # Allowed: the review-summary test of SwagCommercial (Commercial isn't installed in CI; checked
             # by hand before a release, RELEASING.md). Anything else skipped fails the job.
             - name: No unexpected skips
-              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 132 --allow 'Mn\SalesChannelScope\Tests\Unit\Subscriber\WriteGuardSubscriberTest::testReviewSummariesOfOtherChannelsCanNotChange'
+              run: php tests/ci/check-skips.php "$RUNNER_TEMP/junit-unit.xml" --min-tests 164 --allow 'Mn\SalesChannelScope\Tests\Unit\Subscriber\WriteGuardSubscriberTest::testReviewSummariesOfOtherChannelsCanNotChange'
 
     # The committed administration build (a Composer install needs no Node): its sources must not
     # change without a recorded rebuild (tests/ci/check-builds.php).
@@ -173,7 +173,7 @@ jobs:
             # No skip allowed: a skip means a missing fixture. Every ownership test class must have run.
             - name: No unexpected skips
               run: |
-                  php custom/plugins/MnSalesChannelScope/tests/ci/check-skips.php "$RUNNER_TEMP/junit-integration.xml" --min-tests 5
+                  php custom/plugins/MnSalesChannelScope/tests/ci/check-skips.php "$RUNNER_TEMP/junit-integration.xml" --min-tests 13
                   for class in CategoryOwnershipTest CmsOwnershipTest PromotionOwnershipTest; do
                       grep -qF "Ownership\\${class}" "$RUNNER_TEMP/junit-integration.xml" || { echo "::error::${class} did not run"; exit 1; }
                   done

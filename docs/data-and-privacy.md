@@ -2,7 +2,7 @@
 
 Everything Sales Channel Scope stores or changes in a shop: two tables of its own, the privileges presets add to roles, Shopware's bookkeeping of the plugin and its administration files, with purpose, retention and consent, and what uninstalling deletes. It describes what the code does; whether that fits your shop's legal requirements is for you to assess.
 
-Status: derived from the code of the plugin (1.0.0) and of Shopware 6.7; the uninstall behaviour hasn't been observed in a shop yet.
+Status: derived from the code of the plugin (1.0.0) and of Shopware 6.7; deactivating, uninstalling (with and without keeping user data) and installing again were observed in a Shopware 6.7.16.0 test shop on 2026-12-01 (a limited role with presets, a layout created by its user): tables, rows, the role's privileges and what the user sees matched this page.
 
 Short version:
 - **No personal data.** The plugin stores which sales channels a role is limited to and which sales channels a new layout belongs to: ids of roles, sales channels and layouts, nothing about a person.
@@ -37,13 +37,13 @@ Presets themselves are files of the plugin (`src/Resources/config/presets/*.json
 |---|---|---|---|
 | Migration bookkeeping | Shopware's `migration` table, rows for the classes `Mn\SalesChannelScope\Migration\*` | Shopware records which of the plugin's migrations ran. | Shopware deletes them when the plugin is uninstalled without keeping user data. |
 | Plugin record | Shopware's `plugin` table | Shopware's own record of the installed plugin (name, version, active). | Shopware's. |
-| Administration files | `public/bundles/mnsaleschannelscope` (or the shop's configured asset storage) | The administration scripts and styles. No data. | Copied when the plugin is activated or updated; Shopware deletes them when it is uninstalled. |
+| Administration files | `public/bundles/mnsaleschannelscope` (or the shop's configured asset storage) | The administration scripts and styles. No data. | Copied when the plugin is activated or updated. Shopware is meant to delete them when it is uninstalled, but in Shopware 6.7.16.0 they were observed to stay; delete the directory by hand if you want (static files only). |
 
 ## What isn't stored
 
 - **Configuration:** the plugin has no settings. Other plugins configure it in code (rules, presets, settings domains; see [extending](extending.md)).
 - **Totals and the dashboard:** a limited user's order counts, turnover, ratings and the dashboard chart are calculated for their sales channels when they are loaded; nothing is written.
-- **Refusals:** a refused write or request returns an error (HTTP 403 with `MN_CHANNEL_SCOPE__*`); the plugin doesn't log it. Shopware and the web server may log requests as configured.
+- **Refusals:** a refused write or request returns an error with an `MN_CHANNEL_SCOPE__*` code (HTTP 403 for refused requests, HTTP 400 inside Shopware's write error for refused entity writes); the plugin doesn't log it. Shopware and the web server may log requests as configured.
 - **Caches:** a user's sales channels, category trees and layout usage are kept in memory for the current request only.
 - **Administration:** the scripts ask the server for the user's scope on every page load and keep it in memory; no cookies, `localStorage` or `sessionStorage`.
 - **Test data:** the seed script and the tests (`tests/`) aren't part of the Composer package; they create users, roles and records only in the test shop they are run in.
@@ -69,4 +69,4 @@ Uninstalling first deactivates the plugin, so every limit is lifted at once (see
 - **Role privileges** that presets added: the roles keep them. Users whose roles were limited keep those privileges, now for every sales channel. Review such roles before uninstalling.
 - **Layouts, promotions, categories and every other record** limited users created or changed are ordinary Shopware data and stay unchanged.
 
-Shopware deletes the administration files in `public/bundles/mnsaleschannelscope` when uninstalling. After `composer remove mnaczenski/sales-channel-scope` run `bin/console cache:clear`.
+The administration files in `public/bundles/mnsaleschannelscope` stayed after uninstalling in Shopware 6.7.16.0 (see [Other stored items](#other-stored-items)); delete the directory by hand if you want. After `composer remove mnaczenski/sales-channel-scope` run `bin/console cache:clear`.
