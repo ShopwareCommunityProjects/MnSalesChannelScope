@@ -58,3 +58,9 @@ With and without keeping data, deactivate/activate, reinstall: tables, rows, mig
 3. ~~`api-review.md` promises HTTP 403 for every refusal.~~ Resolved in review round 1: 403 for refused requests, 400 inside Shopware's write error for refused entity writes (also in the `ChannelScopeException` docblock).
 4. **Before tagging (owner decision 2026-12-01):** rerun the SwagCommercial check (RELEASING.md §4) on the final content after T10. The recorded SwagCommercial 7.16.0 run used the round-0 code. Review rounds 1 and 2 only made delete checks stricter and didn't touch Commercial's types. The README's "Last checked" line stays valid only once this rerun matches.
 5. **Rewrite rule files:** deleted after the T10 review on 2026-12-01 (RELEASING.md §3 step 8); only their hashes stay in evidence/rewrite.md. Root-commit README kept as it is by owner decision (PRD decision log).
+6. **SwagCommercial rerun on the final content (2026-12-01, RELEASING.md §4):** Shopware 6.7.16.0 with SwagCommercial 7.16.0.
+   - Unit: 164 tests, 0 skipped. PHPStan: no errors. Integration: 13 tests, default and random order.
+   - Leak check writes: 627 attempts, 619 refused by the plugin, 8 expected, 0 LEAK, 0 INCO.
+   - MISS: 73 types. 72 are Commercial's; 1 is Shopware's own (`customer_group`, reachable only through Commercial).
+   - Read leaks: only Advanced Search configurations and their fields.
+   - Same counts as the round-0 run. The README list is completed by owner decision (PRD decision log). The result now matches §4 step 2.
