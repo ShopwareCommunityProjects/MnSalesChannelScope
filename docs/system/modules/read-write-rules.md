@@ -190,3 +190,8 @@ Consistency and fragility:
 S2 [verified]: as the CI user with all six presets, tagging the foreign order worked via `POST /api/_action/sync` (order_tag upsert, HTTP 200) and `POST /api/order-tag` (HTTP 204); the admin then saw the tag on the foreign order. The `order_tag` gap above is confirmed.
 
 0.12.2: S2 fixed. `WriteGuardSubscriber` checks `order_tag` against the order's channel and `customer_tag` against the customer (primary key, inserts and deletes); verified in the test shop (Sync API and entity API refused with `MN_CHANNEL_SCOPE__WRITE_DENIED`) and by 2 new unit tests [verified].
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0003](../../../knowledge/learnings/LRN-0003-classify-write-attempts-with-the-administrator-oracle-never.md): Classify writes with the administrator oracle: the DAL drops unknown update fields, has immutable fields (`media.private` from 6.7.16.2), transitions state after a 404, refuses in-use deletes with 409.
+- [LRN-0005](../../../knowledge/learnings/LRN-0005-give-mappings-translations-and-child-tables-the-same-rule-wh.md): A new channel-owned type brings its mappings, translations and children, seed records and leak-check targets in the same change.
+- [ADR-0012](../../../knowledge/decisions/ADR-0012-installation-wide-records-read-only.md): Installation-wide records (payment and shipping methods, currencies) are read-only for limited users.

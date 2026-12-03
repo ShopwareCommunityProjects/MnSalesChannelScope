@@ -23,7 +23,7 @@ Owner answers needed before start (architecture.md, Open questions): 1 (T2); 2 (
 | T8 | Docs for outsiders: README, data page, SECURITY, CONTRIBUTING, testing.md | T1, T7, owner OQ 3, 9 | R7, R11, R12, R13, R14 | done |
 | T9 | Local release gate, consistency, docs/system and CLAUDE.md | T1–T8, owner OQ 2, 10 | R1 (files), R5–R9, R11–R14 (local part) | | done |
 | T10 | History rewrite, verification, swap | T9 | R1, R2, R3, R4 (local refs) | done |
-| T11 | After the owner's push: public CI, tag gate, install from Packagist | T10 + owner publish steps | R1 (re-check), R4, R8, R10, R11, R15 | todo |
+| T11 | After the owner's push: public CI, tag gate, install from Packagist | T10 + owner publish steps | R1 (re-check), R4, R8, R10, R11, R15 | done (public CI green, tag 1.0.0 run 46627185217; Packagist and protection rules deferred by the owner) |
 
 Waves (no two tasks of a wave own the same file): **W1** T1, T2, T4 · **W2** T3, T5, T7 · **W3** T6, T8 · **W4** T9 (exclusive) · **W5** T10 (exclusive repository: no other agent working) · **W6** T11 (owner pushes first).
 

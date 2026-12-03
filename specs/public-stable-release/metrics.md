@@ -23,7 +23,16 @@ Written during the flow. Read by /retro and /evolve.
 | T6 | 2 | no (owner decision pending on WriteRule delete contract) | yes (extra refund guard; 8 further gaps from derived coverage; DeleteGuardSubscriber) | yes (edited T4's seed.php and leak-check-writes.php; accepted by reviewer) |
 
 ## Outcome
-- Acceptance criteria met first time:
+- Acceptance criteria met first time: R2, R3, R4, R10, R13, R14 (6 of 15)
 - Acceptance criteria needing rework:
-- Total escalations to user:
+  - R1: term hits in docs/system found in T9; T10 review round 1: plain SHA-256 of short secret files, root-commit README phrases without a term (owner kept them)
+  - R5: T4 two review rounds (coverage per operation, "refused" too loose, state transitions not probed); the new write section found 45 leaks fixed in T6 (2 rounds); T9 round 1 found the early delete check looser for tagged WriteRules; on public CI the leak check first checked 0 paths silently and talked to the wrong server
+  - R6: T3 review round 1 (side-effect cleanup by produced ids); CI seed failed on GitHub (theme not assigned)
+  - R7: README SwagCommercial wording overstated (T9 rounds 1 and 2); limitation list completed after the Commercial rerun
+  - R8: integration job red on public main 6 times; 4 fixes (theme, port 8000, test entities in APP_ENV=test, php -S env) plus immutable media.private on 6.7.16.2
+  - R9: api-review promised 403 for every refusal; corrected to 403 requests / 400 entity writes (T9 round 1)
+  - R11: Packagist install (final check) still open; local walkthrough passed first time
+  - R12: data page written before T6 changed uninstall; T9 observation corrected the `public/bundles` leftover
+  - R15: publish steps worked, but Packagist (step 11) and protection rules (step 13) not done yet
+- Total escalations to user: 6 (currency writes, early-delete WriteRule contract, SwagCommercial documented not fixed, T9 README phrase after 2 review rounds, root-commit README wording, Commercial list completion after rerun); the 12 architecture open questions answered at the plan gate are not counted
 - agent-stack plugin version: 1.0.0

@@ -101,3 +101,7 @@ Checked against docs/architecture.md "Paths around the data layer" and "Limitati
 S1 [verified]: as the CI user with the settings preset, `GET /api/_action/system-config?domain=core` returned 71 keys including `core.mailerSettings.password` and `.username` (HTTP 200), while `domain=core.mailerSettings` and `domain=core.store` were refused (403). Likely gap 1 above is confirmed.
 
 0.12.2: S1 fixed. `SystemConfigGuardSubscriber::onResponse()` removes keys of hidden domains from allowed reads; verified in the test shop (`domain=core` 71 → 58 keys, no mailer keys) and by the leak check's new *Settings* section, which reports the old code as a leak [verified].
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0004](../../../knowledge/learnings/LRN-0004-never-let-a-guard-change-what-extension-points-see.md): Never stop DAL events; an early check on part of a write may only allow; skip marks are cleared per check and ignored by tagged rules.
+- [ADR-0011](../../../knowledge/decisions/ADR-0011-early-delete-check.md): Deletes are checked at `EntityDeleteEvent` priority 1000 per `DeleteCommand`; tagged WriteRules are called twice for a delete.

@@ -67,4 +67,4 @@ From git history at the time of the onboarding (23 commits, 2026-11-10 to 2026-1
 2. ~~Default-open behaviour: intended beyond the proof of concept?~~ Answered 2026-11-30: kept as the documented model for 1.0.0 (ADR-0002; README *Known limitations*); who counts as limited only changes in a major version (compatibility.md).
 3. ~~Is a production rollout planned?~~ Answered 2026-11-30: 1.0.0 is published as a foundation to build on, not a project-ready solution; projects verify it for their own setup (README).
 4. ~~Should the leak check also cover writes?~~ Answered: yes, since 1.0.0 (FEAT-0001 R5).
-5. How is the committed admin build produced and kept in sync with the sources? (author)
+5. ~~How is the committed admin build produced and kept in sync with the sources?~~ Answered 2026-12-01: rebuilt with Shopware's `bin/build-administration.sh`; `tests/ci/check-builds.php` (CI job `builds`) fails when the committed build doesn't match `src/Resources/app/build-sources.sha256`.

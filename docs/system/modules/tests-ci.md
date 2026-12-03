@@ -112,3 +112,8 @@ git log over tests/.github/config (all commits 2026-11-10 to 2026-11-13): compos
 All suites run on 2026-11-17 in a dockware Shopware 6.7.16 shop (PHP 8.2, Node 24): unit 128 tests (1 skipped), PHPStan level 8 no errors, JS 11 tests with `node --test tests/js/*.test.mjs`, preset JSON valid, override check 14 components / 0 problems, seed + six presets + leak check "No leaks found" [verified].
 `node --experimental-detect-module --test tests/js/` (composer test:js, CI) fails on Node 24 with "Cannot find module '/…/tests/js'": a directory argument only works on Node 20 [verified].
 The leak check passed although S1–S3 (see docs/system/overview.md) exist: it covers reads of entities and five endpoints, not settings values or writes [verified].
+
+## Learnings and decisions (FEAT-0001 retro)
+- [LRN-0002](../../../knowledge/learnings/LRN-0002-make-a-gate-that-checked-nothing-fail.md): A gate that checked nothing (no schema, 0 paths, 0 attempts) must fail.
+- [LRN-0006](../../../knowledge/learnings/LRN-0006-set-up-throwaway-test-shops-the-same-way-every-time.md): Throwaway dockware shops: wait for unpack, remove demo plugins, PHPUnit in a scratch dir, `COPYFILE_DISABLE=1 tar --no-xattrs`, task-prefixed scratch scripts, no `pkill -f` in `docker exec bash -c`, clean up only produced ids.
+- [ADR-0010](../../../knowledge/decisions/ADR-0010-leak-check-release-gate.md): The leak check is the release gate; refused = plugin code + oracle unchanged; immutable fields are notes; new types fail until classified.
